@@ -1,6 +1,10 @@
 {
   "records": [
     {
+      "id": 1796030289930,
+      "text": "2026-11-30 09:18:09 +00:00 / duration: 25s / exercises: {\n  Incline Walking / 1x1 0kg 1802s / target: 1x1 0kg 1200s|0s\n}"
+    },
+    {
       "id": 1795941994934,
       "text": "2026-11-29 08:46:34 +00:00 / program: \"4-Day V-Taper Full Body\" / dayName: \"Week 1 - Day 1 \u2014 V Pull + H Press\" / week: 1 / dayInWeek: 1 / duration: 6580s / exercises: {\n  Pull Up / 3x9 5kg, 1x8 0kg / warmup: 1x10 0kg, 1x8 0kg / target: 4x8-12 2.5kg @8 120s\n  Incline Bench Press, Dumbbell / 1x12 20kg, 1x11 22.5kg, 2x10 20kg / warmup: 2x10 17.5kg / target: 4x8-12 20kg @8 120s\n  Reverse Lunge / 4x12|12 15kg / warmup: 1x10|10 0kg / target: 4x8-12 12.5kg @8 90s\n  Triceps Dip / 2x12 5kg, 1x8 7.5kg, 1x7 10kg / target: 2x8-12 5kg @8 90s, 1x8-12 7.5kg @8 90s, 1x8-12 10kg @8 90s\n  Lateral Raise, Cable / 1x20 5kg, 1x18 5kg, 1x12 5kg, 1x8 2.5kg, 1x12 5kg, 1x8 2.5kg / target: 6x12-20 5kg @8 75s\n  Incline Walking / 1x1 0kg 1201s / target: 1x1 0kg 1200s|0s\n}"
     },
