@@ -1,6 +1,10 @@
 {
   "records": [
     {
+      "id": 1796457960873,
+      "text": "2026-12-05 08:06:00 +00:00 / program: \"4-Day V-Taper Full Body\" / dayName: \"Week 1 - Day 3 \u2014 H Pull + H Press\" / week: 1 / dayInWeek: 3 / duration: 6162s / exercises: {\n  High Row / 2x12 40kg, 1x10 40kg, 1x12 35kg / warmup: 2x12 30kg / target: 4x8-12 30kg @8 120s\n  Chest Press, Leverage Machine / 2x12 47kg, 1x8 49.5kg, 1x10 47kg / warmup: 1x5 13.75kg, 1x5 33kg, 1x5 40kg / target: 4x8-12 46.75kg @8 120s\n  Lateral Raise, Cable / 1x20 5kg, 1x7 7.5kg, 1x10 5kg, 1x6 2.5kg, 1x6 7.5kg, 1x12 5kg, 1x6 2.5kg / target: 7x12-20 5kg @8 75s\n  Pull Up / 1x12 2.5kg, 1x8 2.5kg, 1x8 5kg / warmup: 2x8 0kg / target: 3x8-12 2.5kg @8 120s\n  Leg Extension / 2x12 19kg, 1x12 14.5kg / target: 3x12-16 26kg @8 75s\n}"
+    },
+    {
       "id": 1796112624063,
       "text": "2026-12-01 08:10:24 +00:00 / program: \"4-Day V-Taper Full Body\" / dayName: \"Week 1 - Day 2 \u2014 H Pull + V Press\" / week: 1 / dayInWeek: 2 / duration: 6302s / exercises: {\n  Neutral Grip Pull Up / 1x12 5kg, 1x11 5kg, 1x8 5kg, 1x4 0kg / warmup: 1x10 0kg, 1x8 0kg / target: 4x8-12 2.5kg @8 120s\n  Shoulder Press, Leverage Machine / 1x12 25kg, 1x10 27.5kg, 1x8 27.5kg / warmup: 1x12 20kg, 1x12 22.5kg / target: 3x8-12 27.5kg @8 120s\n  Incline Row / 1x12 22.5kg, 1x9 25kg, 2x8 25kg / target: 1x8-12 22.5kg @8 90s, 3x8-12 25kg @8 90s\n  Dead Bug / 2x4 0kg / target: 2x4 0kg 15s\n  Lying Leg Curl / 1x16 20kg, 1x8 20kg, 1x12 20kg / target: 3x12-16 15kg @8 75s\n  Lateral Raise, Cable / 1x20 5kg, 1x17 5kg, 1x16 5kg, 1x7 2.5kg, 1x7 7.5kg, 1x7 5kg, 1x8 2.5kg / target: 7x12-20 5kg @8 75s\n  Incline Walking / 1x1 0kg 8s / target: 1x1 0kg 1200s|0s\n}"
     },
