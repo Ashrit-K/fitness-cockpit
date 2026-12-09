@@ -1,6 +1,10 @@
 {
   "records": [
     {
+      "id": 1796798799386,
+      "text": "2026-12-09 06:46:39 +00:00 / program: \"4-Day V-Taper Full Body\" / dayName: \"Week 1 - Day 1 \u2014 V Pull + H Press\" / week: 1 / dayInWeek: 1 / duration: 5644s / exercises: {\n  Pull Up / 2x10 5kg, 1x9 5kg / warmup: 1x12 0kg, 1x9 0kg / target: 3x8-12 5kg @8 120s\n  Incline Bench Press, Dumbbell / 4x12 20kg / warmup: 1x12 17.5kg, 1x12 20kg / target: 4x8-12 20kg @8 120s\n  Reverse Lunge / 4x10|10 17.5kg / target: 4x8-12 15kg @8 90s\n  Triceps Dip / 2x12 5kg, 1x7 7.5kg, 1x4 7.5kg / target: 2x8-12 5kg @8 90s, 1x8-12 7.5kg @8 90s, 1x8-12 10kg @8 90s\n  Lateral Raise, Cable / 1x9 7.5kg (Top), 1x10 5kg (Drop), 1x8 7.5kg (Top), 1x9 5kg (Drop), 1x6 7.5kg (Top), 1x7 5kg (Drop) / warmup: 1x12 5kg / target: 1x6-12 7.5kg @8 10s (Top), 1x8-15 5kg @8 75s (Drop), 1x6-12 7.5kg @8 10s (Top), 1x8-15 5kg @8 75s (Drop), 1x6-12 7.5kg @8 10s (Top), 1x8-15 5kg @8 75s (Drop)\n  Incline Walking / 1x1 0kg 601s / target: 1x1 0kg 1200s|0s\n}"
+    },
+    {
       "id": 1796457960873,
       "text": "2026-12-05 08:06:00 +00:00 / program: \"4-Day V-Taper Full Body\" / dayName: \"Week 1 - Day 3 \u2014 H Pull + H Press\" / week: 1 / dayInWeek: 3 / duration: 6162s / exercises: {\n  High Row / 2x12 40kg, 1x10 40kg, 1x12 35kg / warmup: 2x12 30kg / target: 4x8-12 30kg @8 120s\n  Chest Press, Leverage Machine / 2x12 47kg, 1x8 49.5kg, 1x10 47kg / warmup: 1x5 13.75kg, 1x5 33kg, 1x5 40kg / target: 4x8-12 46.75kg @8 120s\n  Lateral Raise, Cable / 1x20 5kg, 1x7 7.5kg, 1x10 5kg, 1x6 2.5kg, 1x6 7.5kg, 1x12 5kg, 1x6 2.5kg / target: 7x12-20 5kg @8 75s\n  Pull Up / 1x12 2.5kg, 1x8 2.5kg, 1x8 5kg / warmup: 2x8 0kg / target: 3x8-12 2.5kg @8 120s\n  Leg Extension / 2x12 19kg, 1x12 14.5kg / target: 3x12-16 26kg @8 75s\n}"
     },
