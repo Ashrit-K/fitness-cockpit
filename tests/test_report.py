@@ -856,3 +856,123 @@ def test_a_constant_denominator_gives_the_numerator_everything():
     assert row["from_den"] == 0
     # change is stored at 3dp for display, the terms at 5dp, so compare loosely
     assert row["from_num"] == pytest.approx(row["change"], abs=1e-3)
+
+
+# --------------------------------------------------------------- recovery
+
+def _fitbit_days(start_iso, n, overrides=None):
+    from datetime import date, timedelta
+    d0 = date.fromisoformat(start_iso)
+    overrides = overrides or {}
+    hrv_pat = (60.0, 62.0, 64.0, 62.0)
+    rhr_pat = (54, 55, 56, 55)
+    temp_pat = (-0.05, 0.0, 0.05, 0.0)
+    resp_pat = (14.0, 14.2, 14.4, 14.2)
+    days = []
+    for i in range(n):
+        d = (d0 + timedelta(days=i)).isoformat()
+        row = {
+            "d": d,
+            "hrv_ms": hrv_pat[i % 4],
+            "rhr_bpm": rhr_pat[i % 4],
+            "sleep_min": 440,
+            "sleep_in_bed_min": 470,
+            "sleep_efficiency": 93.6,
+            "sleep_deep_min": 95,
+            "sleep_rem_min": 105,
+            "sleep_light_min": 240,
+            "sleep_awake_min": 30,
+            "sleep_start_ist": "23:30",
+            "sleep_end_ist": "07:00",
+            "sleep_mid_min": 195,
+            "skin_temp_delta_c": temp_pat[i % 4],
+            "resp_rate": resp_pat[i % 4],
+            "spo2_pct": 97.5,
+            "steps": 9500,
+            "azm": 30,
+            "total_kcal": 2400,
+            "vo2_max": 47.0,
+        }
+        if i in overrides:
+            row.update(overrides[i])
+        days.append(row)
+    return {"days": days}
+
+
+def test_build_without_fitbit_is_backward_compatible():
+    recs = [rec("2026-08-29 09:00:00", "  Bench Press / 3x8 60kg")]
+    wts = {"values": [{"date": "2026-08-29T04:00:00Z", "value": "69.0kg"}]}
+    rep = report.build(recs, wts, {}, {})
+    assert rep["recovery"] is None
+    assert "Autonomic band" not in {n["k"] for n in rep["notes"]}
+
+
+def test_recovery_baseline_excludes_today_and_transitions_status():
+    # Fewer than 7 prior days -> calibrating
+    short = _fitbit_days("2026-11-01", 6)
+    r_cal = report.recovery(short, [], [], None, [])
+    assert r_cal["summary"]["status"] == "calibrating"
+    assert r_cal["hrv"]["baseline_ready"] is False
+
+    # 16 normal days (last day is 62 ms / 55 bpm, right on median) -> steady
+    steady = _fitbit_days("2026-11-01", 16)
+    r_ok = report.recovery(steady, [], [], None, [])
+    assert r_ok["summary"]["status"] == "steady"
+    assert r_ok["hrv"]["baseline_ready"] is True
+    # Drop today's HRV sharply: baseline median must stay at ~62, not be pulled by today's 40
+    strained = _fitbit_days("2026-11-01", 16, {15: {"hrv_ms": 40.0}})
+    r_str = report.recovery(strained, [], [], None, [])
+    assert r_str["hrv"]["base_med"] == pytest.approx(62.0, abs=0.5)
+    assert r_str["hrv"]["z"] < -2.0
+    assert r_str["summary"]["status"] == "strained"
+
+    # Both HRV depressed AND RHR spiked -> watch
+    watch = _fitbit_days("2026-11-01", 16, {15: {"hrv_ms": 40.0, "rhr_bpm": 62}})
+    r_watch = report.recovery(watch, [], [], None, [])
+    assert r_watch["summary"]["status"] == "watch"
+
+
+def test_recovery_guardrails_flag_temp_and_spo2_anomalies():
+    fb = _fitbit_days("2026-11-01", 16, {15: {"skin_temp_delta_c": 0.9, "spo2_pct": 94.2}})
+    r = report.recovery(fb, [], [], None, [])
+    assert r["guardrails"]["temp"]["flag"] == "bad"
+    assert r["guardrails"]["spo2"]["flag"] == "warn"
+    assert r["guardrails"]["resp"]["flag"] == "ok"
+    assert r["summary"]["status"] == "watch"
+
+
+def test_sleep_midpoint_sd_handles_midnight_crossing_without_wraparound():
+    # Alternating 23:45 (-15 min) and 00:15 (+15 min) -> SD should be ~15-16 min, NOT 720 min
+    overrides = {i: {"sleep_mid_min": -15 if i % 2 == 0 else 15} for i in range(14)}
+    fb = _fitbit_days("2026-11-01", 14, overrides)
+    r = report.recovery(fb, [], [], None, [])
+    assert r["sleep"]["midpoint_sd_14d"] == pytest.approx(15.6, abs=0.5)
+
+
+def test_recovery_enriches_recent_sessions_and_aligns_neat_and_load():
+    recs = [
+        rec("2026-11-09 09:00:00", "  Bench Press / 3x8 60kg"),
+        rec("2026-11-16 09:00:00", "  Bench Press / 4x8 60kg"),
+    ]
+    wts = {"values": [
+        {"date": "2026-11-09T04:00:00Z", "value": "70.0kg"},
+        {"date": "2026-11-16T04:00:00Z", "value": "69.5kg"},
+    ]}
+    fb = _fitbit_days("2026-11-01", 20, {15: {"sleep_min": 465, "hrv_ms": 66.0, "rhr_bpm": 53}})
+    rep = report.build(recs, wts, {}, {}, fitbit=fb)
+    assert rep["recovery"] is not None
+    assert "Autonomic band" in {n["k"] for n in rep["notes"]}
+    # Session on 2026-11-16 (index 15 from Nov 1) gets rec context attached
+    last_ses = rep["recent"][-1]
+    assert last_ses["d"] == "2026-11-16"
+    assert last_ses["rec"]["sleep_min"] == 465
+    assert last_ses["rec"]["hrv_ms"] == 66.0
+    assert last_ses["rec"]["rhr_bpm"] == 53
+    # Weekly NEAT captures -0.5 kg/wk rate alongside 9500 steps/day on week of 2026-11-16
+    wk_neat = {w["w"]: w for w in rep["recovery"]["neat"]["weekly_neat"]}
+    assert wk_neat["2026-11-16"]["weight_rate_kg"] == pytest.approx(-0.5)
+    assert wk_neat["2026-11-16"]["steps_avg"] == 9500
+    # Weekly load captures sets alongside weekly HRV average
+    wk_load = {w["w"]: w for w in rep["recovery"]["weekly_load"]}
+    assert wk_load["2026-11-16"]["sets"] == 4
+    assert wk_load["2026-11-16"]["hrv_avg"] is not None

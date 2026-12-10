@@ -1,6 +1,10 @@
 __pycache__/
 *.pyc
+.pytest_cache/
+.DS_Store
 .superpowers/
 .venv/
 tools/
 logs/
+.google_health_tokens.json
+fitbit.json

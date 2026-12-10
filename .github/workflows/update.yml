@@ -24,12 +24,24 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install matplotlib numpy
+        run: pip install matplotlib numpy cryptography
 
-      - name: Fetch data
+      - name: Decrypt cached Fitbit history (optional)
+        env:
+          DASHBOARD_PIN: ${{ secrets.DASHBOARD_PIN }}
+        run: python crypto_store.py decrypt-fitbit --optional
+
+      - name: Fetch Liftosaur data
         env:
           LIFTOSAUR_TOKEN: ${{ secrets.LIFTOSAUR_TOKEN }}
         run: python fetch.py
+
+      - name: Fetch Fitbit Air data (optional)
+        env:
+          GOOGLE_HEALTH_CLIENT_ID: ${{ secrets.GOOGLE_HEALTH_CLIENT_ID }}
+          GOOGLE_HEALTH_CLIENT_SECRET: ${{ secrets.GOOGLE_HEALTH_CLIENT_SECRET }}
+          GOOGLE_HEALTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_HEALTH_REFRESH_TOKEN }}
+        run: python fetch_fitbit.py --optional
 
       - name: Build muscle map
         run: python muscle_map.py
@@ -45,11 +57,30 @@ jobs:
       - name: Run tests
         run: python -m pip install pytest && python -m pytest tests/ -q
 
+      - name: Encrypt report & cache (when DASHBOARD_PIN is set)
+        env:
+          DASHBOARD_PIN: ${{ secrets.DASHBOARD_PIN }}
+        run: |
+          if [ -n "$DASHBOARD_PIN" ]; then
+            python crypto_store.py encrypt-report
+            python crypto_store.py encrypt-fitbit --optional
+          fi
+
       - name: Commit and push
+        env:
+          DASHBOARD_PIN: ${{ secrets.DASHBOARD_PIN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add chart.png stats.json weights.json measurements.json volume_stats.json report.json chart_sets.png chart_tonnage.png chart_targets.png history.json custom_exercises.json muscle_map.json
+          if [ -n "$DASHBOARD_PIN" ]; then
+            git rm -f --ignore-unmatch report.json stats.json weights.json measurements.json history.json custom_exercises.json volume_stats.json chart.png chart_sets.png chart_tonnage.png chart_targets.png fitbit.json
+            git add report.enc muscle_map.json
+            if [ -f fitbit.enc ]; then
+              git add fitbit.enc
+            fi
+          else
+            git add chart.png stats.json weights.json measurements.json volume_stats.json report.json chart_sets.png chart_tonnage.png chart_targets.png history.json custom_exercises.json muscle_map.json
+          fi
           if git diff --cached --quiet; then
             echo "No changes"
           else
