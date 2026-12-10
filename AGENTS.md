@@ -1,0 +1,89 @@
+# AGENTS.md — fitness-cockpit
+
+Instructions for AI coding agents working in `/Users/ashrit/dev/weight-tracker` (published at `https://ashrit-k.github.io/fitness-cockpit/` from `https://github.com/Ashrit-K/fitness-cockpit`).
+
+## Project Overview
+
+`fitness-cockpit` is a static, zero-framework personal training, body-composition, and recovery instrument panel rebuilt three times daily (`09:30`, `15:00`, `19:00 IST`) by GitHub Actions. It joins Liftosaur strength/bodyweight/tape logs with Fitbit Air physiology/sleep/NEAT telemetry from Google Health API v4, bundles the computed report into a PIN-encrypted `report.enc`, and renders every figure client-side in vanilla SVG inside a single hand-maintained `index.html`.
+
+## Architecture & File Map
+
+Each pipeline stage reads JSON files and writes JSON files so stages run independently:
+
+| File | Role |
+| --- | --- |
+| `fetch.py` | Liftosaur MCP JSON-RPC (Bearer `LIFTOSAUR_TOKEN`) → `weights.json`, `measurements.json`, `history.json`, `custom_exercises.json` |
+| `fetch_fitbit.py` | Google Health API v4 (`health.googleapis.com/v4`, OAuth 2.0 refresh token) incremental sync (120d initial backfill, 7d recheck) → `fitbit.json` (gitignored; persisted across CI runs as `fitbit.enc`) |
+| `scripts/auth_google_health.py` | One-time local PKCE loopback OAuth bootstrap (`http://127.0.0.1:8765/callback`) → `.google_health_tokens.json` (`0600`, gitignored) |
+| `muscle_map.py`, `data/exercises.ts` | Vendored Liftosaur exercise DB → `muscle_map.json` (static, non-personal) |
+| `groups.py`, `landmarks.py`, `patterns.py`, `body_map.py`, `lifto_parse.py` | Muscle taxonomy (10 broad groups → 6 areas), RP MEV/MAV/MRV landmarks, movement-pattern grouping, anatomy SVG mapping, Liftohistory parser, 15-min re-weigh collapsing |
+| `chart.py`, `volume.py` | Legacy matplotlib chart generators + `stats.json` (dense-window cut trend & target rate) |
+| `report.py` | Pure-functional stdlib analytics engine (`build()` takes data dicts and returns one dict; tests never touch disk) → `report.json` |
+| `crypto_store.py` | PBKDF2-SHA256 (`600,000` iterations) + AES-256-GCM (`cryptography` `AESGCM`) bundling `{report, stats}` → `report.enc` and `fitbit.json` → `fitbit.enc`, byte-compatible with browser Web Crypto `crypto.subtle` |
+| `index.html` | Hand-maintained dark/light instrument panel, vanilla SVG figures, native `<dialog>` numeric PIN unlock flow |
+| `.github/workflows/update.yml` | Scheduled + manual CI pipeline (decrypt cache → fetch → build → `pytest` → encrypt & publish) |
+| `tests/` | Unit tests (`test_report.py`, `test_fitbit.py`, `test_crypto.py`, `test_volume.py`, etc.) |
+| `fetch_nutrition.py`, `data/nutrition.json`, `scripts/pull_nutrition.sh`, `scripts/com.ashrit.weight-tracker.nutrition.plist` | **Local-only** untracked MyFitnessPal Chrome-cookie pull. Never stage or commit these to the public repo. |
+
+## Data & Computation Rules (Non-Negotiable)
+
+- **Pure-functional `report.py`:** Keep `report.py` stdlib-only and pure-functional (`build(records, weights, customs, builtins, now=None, meas=None, fitbit=None)`). Keep `meas=None` and `fitbit=None` backward-compatible so partial inputs degrade cleanly.
+- **Work sets & lifting conventions:**
+  - Exclude warmups everywhere.
+  - Drop cardio (`Incline Walking`, `Elliptical Machine`) from set/rep/tonnage stats.
+  - Unilateral sets (`1x8|8`) count as **1 set**; load is counted once, not twice.
+  - Effective sets credit `1.0` to target groups and `0.5` (`SYNERGIST_CREDIT`) to assisting groups.
+  - Epley e1RM (`w × (1 + reps/30)`) takes the best set per training day, excludes sets `> 15` reps, and excludes machine/cable stacks (`Leverage Machine`, `Machine`, `Cable`, `Pulldown`, `Pushdown`).
+- **Timezones (IST = UTC+05:30):**
+  - Liftosaur strips local offsets and stores UTC; add `+05:30` for clock-time views.
+  - Fitbit sleep sessions bucket to their **IST wake-up date**. Sleep midpoint (`sleep_mid_min`) is stored as signed minutes relative to wake-day `00:00 IST` (e.g. `23:45` → `-15`, `00:15` → `+15`) so SD calculations never wrap around midnight.
+- **Noise-floor & anti-black-box rigor:**
+  - Headline weight is a 7-day Gaussian-smoothed estimate against `GOAL_KG = 64.0`; re-weighs within 15 minutes replace rather than average.
+  - Tape readings carry a `±0.25 in` noise floor propagated through all shape ratios (`da/b + a·db/b²`); moves inside the noise band are reported `flat`, never as progress. Do not invent targets lacking evidence (`shoulder_chest`, `shoulder_hip` stay targetless).
+  - Recovery/autonomic metrics compare against a **strictly-prior 28-day personal baseline** (today excluded from its own baseline). Never add black-box 0–100 readiness scores.
+- **Google Health API v4 (`health.googleapis.com/v4`) quirks:**
+  - `GET /dataPoints?filter=` accepts **only closed-open `>=` and `<`** (never `<=`), uses snake_case field prefixes (`daily_heart_rate_variability.date`), and requires the `sleep.` prefix on sleep filters (`sleep.interval.end_time`).
+  - `POST /dataPoints:dailyRollUp` requires nested `CivilDateTime` objects (`{"date": {"year": Y, "month": M, "day": D}, "time": {"hours": 0}}`) for `range.start`/`range.end`, and returns `civilStartTime` in the same nested `{date, time}` shape.
+  - Rollup date-span caps: **14 days** max per request for `active-zone-minutes` and `total-calories`; **90 days** for `steps`.
+  - Live response fields: `steps.countSum`, `activeZoneMinutes.{sumInFatBurnHeartZone, sumInCardioHeartZone, sumInPeakHeartZone}`, `totalCalories.kcalSum`. `daily-vo2-max` is a `GET /dataPoints` type (not rollup). `daily-cardio-load` and `daily-readiness` return HTTP 400 (not exposed on v4).
+  - Preserve explicit `"0"` values as `0`; omit keys on unworn days where the API omits the metric sub-object.
+  - OAuth consent screen must remain **In Production** (personal unverified) with Authorized domain `ashrit-k.github.io`; apps left in **Testing** expire refresh tokens every 7 days.
+
+## Visual & UI Design Guidelines (`index.html`)
+
+- **Zero dependencies:** Keep `index.html` self-contained with vanilla SVG and vanilla JS. Do not add charting libraries, bundlers, or CSS frameworks.
+- **Dark-first instrument panel:** Dark mode is always the default regardless of OS `prefers-color-scheme`; light mode is an explicit user override saved in `localStorage` (`tl-theme`). Reuse the existing CVD-validated CSS variables (`--page`, `--surface`, `--raised`, `--ink`, `--ink-2`, `--muted`, `--grid`, `--edge`, `--rule`, `--accent`, `--series-1..6`, `--ramp-0..4`, `--good`, `--warn`, `--bad`, `--mono`).
+- **Chart integrity:**
+  - Reuse existing SVG helpers (`el`, `svg`, `tipOn`, `yAxis`, `niceAxis`, `brokenPath`, `kpi`, `readout`, `legend`) and the single delegated `data-tip` tooltip.
+  - **No dual-Y axes.** When comparing different units (e.g., cut pace vs. steps, lifting sets vs. HRV/RHR z-scores), use aligned stacked small multiples with separate scales.
+  - Size dense horizontal gauges from the card's pixel width when a fixed viewBox would shrink labels in narrow grid columns.
+  - Never hard-code narrative numbers in HTML; bind dynamic stats from `report.json`.
+  - Wrap every panel render in `draw(id, fn)` so a missing metric degrades locally to `"data unavailable"` without breaking the rest of the page.
+- **PIN unlock UX (Modern Web Guidance):**
+  - Use the native `<dialog id="unlock-dialog" closedby="none">` opened via `showModal()`. Do not add `role="dialog"`, `aria-modal`, or `overflow: hidden` on `body`.
+  - Keep both scroll-containment rules (`dialog:modal { overscroll-behavior: contain; }` and `dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }`) and scope layout rules under `#unlock-dialog[open]`.
+  - Use a single `<input type="password" inputmode="numeric" autocomplete="current-password" enterkeyhint="done">` with `font-size: max(1rem, 1em)` (prevents iOS Safari auto-zoom) and `min-height: 48px` (`52px` under `@media (pointer: coarse)`), positioned in the upper viewport so the iOS keypad never covers the Unlock button.
+
+## Privacy, Secrets & Git Hygiene
+
+- This repository is **public**. **Never** commit plaintext personal data (`fitbit.json`, `data/nutrition.json`, `.google_health_tokens.json`, `report.json`, `weights.json`, `history.json`, `measurements.json`, `stats.json`, `volume_stats.json`, `custom_exercises.json`, `chart*.png`).
+- Always stage files explicitly by name — never run `git add .` or `git add -A` (local untracked nutrition files live in the same working tree).
+- When `DASHBOARD_PIN` is set in GitHub Actions Secrets, `update.yml` publishes only `report.enc`, `fitbit.enc`, and static `muscle_map.json`.
+- Required GitHub Repository Secrets: `LIFTOSAUR_TOKEN`, `DASHBOARD_PIN`, `GOOGLE_HEALTH_CLIENT_ID`, `GOOGLE_HEALTH_CLIENT_SECRET`, `GOOGLE_HEALTH_REFRESH_TOKEN`.
+
+## Local Dev & Verification
+
+- Use **`uv`** and `.venv` for all Python dependencies and commands (never bare `pip install` locally):
+  ```bash
+  uv pip install --python .venv/bin/python <package>
+  ```
+- Before committing any change, run:
+  ```bash
+  # 1. Full unit test suite
+  .venv/bin/python -m pytest tests/ -q
+
+  # 2. Check embedded JS syntax in index.html
+  .venv/bin/python -c 'import re; m=re.search(r"<script>(.*)</script>", open("index.html").read(), re.S); open("/tmp/fc.js","w").write(m.group(1))' && node --check /tmp/fc.js && rm -f /tmp/fc.js
+  ```
+- If changing `crypto_store.py` or `decryptEnvelope()` in `index.html`, also run a Python → Node `crypto.webcrypto.subtle` decrypt round-trip test.
+- Local preview: `python3 -m http.server 8000` and open `http://localhost:8000` (auto-detects `report.enc`; falls back to `report.json` if `report.enc` is absent).
