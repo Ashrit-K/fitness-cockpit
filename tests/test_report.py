@@ -904,7 +904,7 @@ def test_build_without_fitbit_is_backward_compatible():
     wts = {"values": [{"date": "2026-08-29T04:00:00Z", "value": "69.0kg"}]}
     rep = report.build(recs, wts, {}, {})
     assert rep["recovery"] is None
-    assert "Autonomic band" not in {n["k"] for n in rep["notes"]}
+    assert "lnRMSSD & CV" not in {n["k"] for n in rep["notes"]}
 
 
 def test_recovery_baseline_excludes_today_and_transitions_status():
@@ -961,7 +961,7 @@ def test_recovery_enriches_recent_sessions_and_aligns_neat_and_load():
     fb = _fitbit_days("2026-11-01", 20, {15: {"sleep_min": 465, "hrv_ms": 66.0, "rhr_bpm": 53}})
     rep = report.build(recs, wts, {}, {}, fitbit=fb)
     assert rep["recovery"] is not None
-    assert "Autonomic band" in {n["k"] for n in rep["notes"]}
+    assert "lnRMSSD & CV" in {n["k"] for n in rep["notes"]}
     # Session on 2026-11-16 (index 15 from Nov 1) gets rec context attached
     last_ses = rep["recent"][-1]
     assert last_ses["d"] == "2026-11-16"
@@ -976,3 +976,117 @@ def test_recovery_enriches_recent_sessions_and_aligns_neat_and_load():
     wk_load = {w["w"]: w for w in rep["recovery"]["weekly_load"]}
     assert wk_load["2026-11-16"]["sets"] == 4
     assert wk_load["2026-11-16"]["hrv_avg"] is not None
+
+
+def test_hrv_ln_rmssd_swc_and_four_quadrants():
+    # 25 baseline days oscillating smoothly around ~62 ms (ln ~4.13, CV ~1-2%)
+    base = _fitbit_days("2026-10-01", 25)
+    r_adapt = report.recovery(base, [], [], None, [])
+    assert r_adapt["hrv"]["quadrant"] == "adapting"
+    assert r_adapt["hrv"]["swc_low_ms"] < r_adapt["hrv"]["s7_geo_ms"] < r_adapt["hrv"]["swc_high_ms"]
+
+    # Acute-load: mean stays inside SWC, but 7d CV jumps sharply via alternating swings
+    ov_acute = {19: {"hrv_ms": 48.0}, 20: {"hrv_ms": 80.0}, 21: {"hrv_ms": 49.0},
+                22: {"hrv_ms": 79.0}, 23: {"hrv_ms": 50.0}, 24: {"hrv_ms": 77.0}}
+    r_acute = report.recovery(_fitbit_days("2026-10-01", 25, ov_acute), [], [], None, [])
+    assert r_acute["hrv"]["quadrant"] == "acute-load"
+
+    # Overreaching: 7d lnRMSSD drops below SWC AND 7d CV spikes high
+    ov_over = {19: {"hrv_ms": 38.0}, 20: {"hrv_ms": 58.0}, 21: {"hrv_ms": 36.0},
+               22: {"hrv_ms": 55.0}, 23: {"hrv_ms": 35.0}, 24: {"hrv_ms": 54.0}}
+    r_over = report.recovery(_fitbit_days("2026-10-01", 25, ov_over), [], [], None, [])
+    assert r_over["hrv"]["quadrant"] == "overreaching"
+
+    # Maladaptation: 7d lnRMSSD chronically below SWC AND flat/low CV (suppressed rigidity)
+    ov_mal = {i: {"hrv_ms": 45.0} for i in range(18, 25)}
+    r_mal = report.recovery(_fitbit_days("2026-10-01", 25, ov_mal), [], [], None, [])
+    assert r_mal["hrv"]["quadrant"] == "maladaptation"
+
+
+def test_autonomic_depth_dip_entropy_and_deep_hrv():
+    # Baseline: RHR ~55, non_rem_hr ~48 (~12.7% dip), entropy ~3.00-3.10, deep HRV ~70
+    ov = {
+        i: {
+            "non_rem_hr_bpm": 48,
+            "hrv_entropy": (3.00, 3.05, 3.10, 3.05)[i % 4],
+            "hrv_deep_ms": 70.0,
+        }
+        for i in range(16)
+    }
+    # Last day: poor dip (53 vs 55 -> 3.6% -> bad), sharp entropy drop (2.60 -> bad)
+    ov[15] = {"non_rem_hr_bpm": 53, "hrv_entropy": 2.60, "hrv_deep_ms": 55.0}
+    r = report.recovery(_fitbit_days("2026-11-01", 16, ov), [], [], None, [])
+    ad = r["autonomic_depth"]
+    assert ad["dip"]["latest"] == pytest.approx(3.6, abs=0.2)
+    assert ad["dip"]["flag"] == "bad"
+    assert ad["entropy"]["flag"] == "bad"
+    assert ad["deep_hrv"]["vs_all_ms"] > 0
+
+    # High entropy spike must NOT flag (low_only=True)
+    ov[15]["hrv_entropy"] = 3.50
+    r_hi = report.recovery(_fitbit_days("2026-11-01", 16, ov), [], [], None, [])
+    assert r_hi["autonomic_depth"]["entropy"]["flag"] == "ok"
+
+
+def test_sleep_regularity_index_scores_regular_vs_irregular_and_requires_pairs():
+    # Identical 23:30 -> 07:00 every night across 10 days -> SRI == 100.0
+    ov_reg = {i: {"sleep_asleep_spans": [[-30, 420]]} for i in range(10)}
+    r_reg = report.recovery(_fitbit_days("2026-11-01", 10, ov_reg), [], [], None, [])
+    assert r_reg["sleep"]["sri"]["latest"] == 100.0
+
+    # Alternating bedtime by 3 hours every night -> materially lower SRI
+    ov_irr = {i: {"sleep_asleep_spans": [[-30, 420] if i % 2 == 0 else [150, 600]]} for i in range(10)}
+    r_irr = report.recovery(_fitbit_days("2026-11-01", 10, ov_irr), [], [], None, [])
+    assert r_irr["sleep"]["sri"]["latest"] < 60.0
+
+    # Fewer than 5 consecutive pairs -> None
+    ov_short = {i: {"sleep_asleep_spans": [[-30, 420]]} for i in range(4)}
+    r_short = report.recovery(_fitbit_days("2026-11-01", 4, ov_short), [], [], None, [])
+    assert r_short["sleep"]["sri"] is None
+
+
+def test_nadir_neat_and_cardio_matching():
+    ov = {
+        i: {
+            "sleep_awakenings": 3,
+            "sleep_hr_nadir_pct": 30.0 if i % 2 == 0 else 65.0,
+            "sleep_hr_nadir_bpm": 50.0,
+            "sleep_hr_first_half_bpm": 53.0,
+            "sleep_hr_second_half_bpm": 55.0,
+            "sleep_hr_curve": "hammock" if i % 2 == 0 else "downward",
+            "azm_fat_burn": 20,
+            "azm_cardio": 8,
+            "azm_peak": 2,
+            "active_light_min": 140,
+            "active_mod_min": 30,
+            "active_vig_min": 10,
+            "steps": 10000 if i < 13 else 8000,
+        }
+        for i in range(20)
+    }
+    ov[15]["exercises"] = [
+        {"type": "STRENGTH_TRAINING", "avg_hr": 118.0, "azm": 40, "kcal": 320, "duration_min": 60},
+        {"type": "INCLINE_WALK", "avg_hr": 132.0, "azm": 18, "kcal": 180, "duration_min": 20, "distance_km": 1.8},
+    ]
+    recs = [rec("2026-11-16 09:00:00", "  Bench Press / 4x8 60kg")]
+    wts = {"values": [{"date": "2026-11-16T04:00:00Z", "value": "69.5kg"}]}
+    rep = report.build(recs, wts, {}, {}, fitbit=_fitbit_days("2026-11-01", 20, ov))
+    r = rep["recovery"]
+    # Nadir
+    assert r["sleep"]["nadir"]["early_share_14d"] == 50.0
+    assert r["sleep"]["nadir"]["curve_counts_14d"]["hammock"] == 7
+    assert r["sleep"]["awakenings_s7"] == 3.0
+    # NEAT drift (8000 vs ~9300 avg28 -> negative drift), AZM zones, waking sedentary
+    assert r["neat"]["drift_pct"] < -10.0
+    assert r["neat"]["azm_zones_7d"] == {"fat_burn": 140, "cardio": 56, "peak": 14}
+    assert r["neat"]["active_min_7d"]["sedentary_waking"] == 1440 - 470 - 180
+    assert r["neat"]["kcal"]["s7"] == 2400
+    # Cardio + recent session enrichment
+    assert r["cardio"]["strength"]["mean_hr"] == 118.0
+    assert r["cardio"]["finishers"]["mean_km"] == 1.8
+    assert r["cardio"]["finishers"]["series"][0]["hr_per_kmh"] == pytest.approx(132.0 / 5.4, abs=0.2)
+    ses_rec = rep["recent"][-1]["rec"]
+    assert ses_rec["session_hr"] == 118.0
+    assert ses_rec["session_azm"] == 40
+    assert ses_rec["finisher_hr"] == 132.0
+    assert ses_rec["finisher_km"] == 1.8

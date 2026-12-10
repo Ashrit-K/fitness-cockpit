@@ -1213,7 +1213,8 @@ def _strip_internal(metric):
 
 
 def _guardrail(days_by_date, key, label, unit, ndigits=2,
-               abs_warn=None, abs_bad=None, low_warn=None, low_bad=None):
+               abs_warn=None, abs_bad=None, low_warn=None, low_bad=None,
+               low_only=False):
     m = _rolling_metric(days_by_date, key, ndigits=ndigits)
     if not m:
         return None
@@ -1221,15 +1222,16 @@ def _guardrail(days_by_date, key, label, unit, ndigits=2,
     v = last["v"]
     z = last.get("z")
     flag = "ok"
+    use_low = low_only or low_bad is not None or low_warn is not None
     if (abs_bad is not None and abs(v) >= abs_bad) or \
        (low_bad is not None and v < low_bad) or \
-       (z is not None and ((low_bad is not None and z <= -2.0) or
-                           (low_bad is None and abs(z) >= 2.0))):
+       (z is not None and ((use_low and z <= -2.0) or
+                           (not use_low and abs(z) >= 2.0))):
         flag = "bad"
     elif (abs_warn is not None and abs(v) >= abs_warn) or \
          (low_warn is not None and v < low_warn) or \
-         (z is not None and ((low_warn is not None and z <= -1.5) or
-                             (low_warn is None and abs(z) >= 1.5))):
+         (z is not None and ((use_low and z <= -1.5) or
+                             (not use_low and abs(z) >= 1.5))):
         flag = "warn"
     return {
         "label": label,
@@ -1245,8 +1247,181 @@ def _guardrail(days_by_date, key, label, unit, ndigits=2,
     }
 
 
+def _hrv_ln_metrics(days_by_date, smooth_days=7, base_days=28, min_base=7):
+    """Plews / Buchheit / Altini lnRMSSD + 7-day CV + SWC (±0.5 SD) framework.
+
+    Log-transforming RMSSD normalizes right-skewed millisecond readings so
+    symmetric SWC bands (±0.5 SD of prior 28d baseline) treat drops and jumps
+    equally. Tracking 7-day CV alongside the 7-day rolling mean exposes
+    autonomic volatility (acute load) and flattened CV + low mean (maladaptation).
+    """
+    pts = []
+    for d in sorted(days_by_date):
+        val = days_by_date[d].get("hrv_ms")
+        if val is None or isinstance(val, bool):
+            continue
+        try:
+            fval = float(val)
+        except (TypeError, ValueError):
+            continue
+        if fval > 0:
+            pts.append((d, fval, math.log(fval)))
+    if not pts:
+        return None
+
+    rows = []
+    cv_history = []  # (date, cv7) for strictly-prior 28d CV baseline
+    for i, (d, ms, lnv) in enumerate(pts):
+        s7_cut = d - timedelta(days=smooth_days - 1)
+        s7_ln = [q_ln for qd, _qms, q_ln in pts[:i + 1] if qd >= s7_cut]
+        ln_s7 = sum(s7_ln) / len(s7_ln)
+        cv7 = (round(100.0 * _stdev(s7_ln) / ln_s7, 2)
+               if len(s7_ln) >= 4 and ln_s7 > 0 else None)
+
+        base_cut = d - timedelta(days=base_days)
+        base_ln = [q_ln for qd, _qms, q_ln in pts[:i] if base_cut <= qd < d]
+        row = {
+            "d": d.isoformat(),
+            "ln_v": round(lnv, 3),
+            "ln_s7": round(ln_s7, 3),
+            "s7_geo_ms": round(math.exp(ln_s7), 1),
+            "cv7": cv7,
+        }
+        if len(base_ln) >= min_base:
+            b_mean = sum(base_ln) / len(base_ln)
+            b_sd = _stdev(base_ln)
+            swc = 0.5 * b_sd
+            row["ln_base_mean"] = round(b_mean, 3)
+            row["ln_base_sd"] = round(b_sd, 4)
+            row["swc_low"] = round(b_mean - swc, 3)
+            row["swc_high"] = round(b_mean + swc, 3)
+            row["swc_low_ms"] = round(math.exp(b_mean - swc), 1)
+            row["swc_high_ms"] = round(math.exp(b_mean + swc), 1)
+            row["ln_z"] = round((lnv - b_mean) / b_sd, 2) if b_sd > 0 else 0.0
+            row["ln_s7_z"] = round((ln_s7 - b_mean) / b_sd, 2) if b_sd > 0 else 0.0
+
+        prior_cvs = [c for cd, c in cv_history if base_cut <= cd < d]
+        if len(prior_cvs) >= min_base:
+            cv_med = _median(prior_cvs)
+            cv_sd = _stdev(prior_cvs)
+            row["cv_base_med"] = round(cv_med, 2)
+            row["cv_base_sd"] = round(cv_sd, 2)
+            row["cv_swc_low"] = round(max(0.0, cv_med - 0.5 * cv_sd), 2)
+            row["cv_swc_high"] = round(cv_med + 0.5 * cv_sd, 2)
+        if cv7 is not None:
+            cv_history.append((d, cv7))
+        rows.append(row)
+
+    last = rows[-1]
+    ready = "swc_low" in last
+    cv_ready = ready and last.get("cv7") is not None and "cv_base_med" in last
+    if not ready:
+        mean_state = "calibrating"
+        cv_state = "calibrating"
+        quadrant = "calibrating"
+    else:
+        if last["ln_s7"] > last["swc_high"]:
+            mean_state = "above"
+        elif last["ln_s7"] < last["swc_low"]:
+            mean_state = "below"
+        else:
+            mean_state = "within"
+
+        if not cv_ready:
+            cv_state = "calibrating"
+        elif last["cv7"] > last["cv_swc_high"]:
+            cv_state = "high"
+        elif last["cv7"] < last["cv_swc_low"] or (last["cv7"] == 0.0 and last["cv_base_med"] > 0.0):
+            cv_state = "low"
+        else:
+            cv_state = "normal"
+
+        if mean_state == "below" and cv_state == "low":
+            quadrant = "maladaptation"
+        elif mean_state == "below" and cv_state == "high":
+            quadrant = "overreaching"
+        elif (mean_state == "within" and cv_state == "high") or \
+             (mean_state == "below" and cv_state in ("normal", "calibrating")):
+            quadrant = "acute-load"
+        else:
+            quadrant = "adapting"
+
+    return {
+        "by_date": {r["d"]: r for r in rows},
+        "ln_s7": last["ln_s7"],
+        "s7_geo_ms": last["s7_geo_ms"],
+        "cv7": last.get("cv7"),
+        "cv_base_med": last.get("cv_base_med"),
+        "cv_swc_low": last.get("cv_swc_low"),
+        "cv_swc_high": last.get("cv_swc_high"),
+        "swc_low_ms": last.get("swc_low_ms"),
+        "swc_high_ms": last.get("swc_high_ms"),
+        "ln_z": last.get("ln_z"),
+        "ln_s7_z": last.get("ln_s7_z"),
+        "mean_state": mean_state,
+        "cv_state": cv_state,
+        "quadrant": quadrant,
+    }
+
+
+def sleep_regularity_index(days_by_date, window_days=14, epoch_min=5):
+    """Phillips et al. (2017) / Windred et al. (2024) Sleep Regularity Index (0–100).
+
+    Measures the probability of being in the same sleep/wake state at two points
+    24 hours apart across consecutive logged days: SRI = -100 + 200 * match_rate.
+    """
+    slots_per_day = 1440 // epoch_min
+    occupied = defaultdict(set)
+    logged = set()
+    for d, row in days_by_date.items():
+        spans = row.get("sleep_asleep_spans")
+        if not spans:
+            continue
+        logged.add(d)
+        for pair in spans:
+            if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                continue
+            s_min, e_min = int(pair[0]), int(pair[1])
+            # Noon-to-noon 24h frame (+720 min) keeps overnight sleep spans
+            # inside their wake-day without truncating the first/last night.
+            for m in range(s_min, e_min, epoch_min):
+                day_shift, rem = divmod(m + 720, 1440)
+                occupied[d + timedelta(days=day_shift)].add(rem // epoch_min)
+
+    if len(logged) < 2:
+        return None
+    sorted_logged = sorted(logged)
+    pair_matches = {}
+    for d in sorted_logged:
+        nxt = d + timedelta(days=1)
+        if nxt in logged:
+            diff = len(occupied[d] ^ occupied[nxt])
+            pair_matches[nxt] = slots_per_day - diff
+
+    if len(pair_matches) < 5:
+        return None
+
+    series = []
+    for end_d in sorted(pair_matches):
+        cut = end_d - timedelta(days=window_days - 1)
+        win = [m for pd, m in pair_matches.items() if cut <= pd <= end_d]
+        if len(win) < 5:
+            continue
+        sri = round(-100.0 + 200.0 * sum(win) / (len(win) * slots_per_day), 1)
+        series.append({"d": end_d.isoformat(), "sri": sri, "pairs": len(win)})
+
+    if not series:
+        return None
+    return {
+        "latest": series[-1]["sri"],
+        "pairs": series[-1]["pairs"],
+        "d": series[-1]["d"],
+        "series": series[-45:],
+    }
+
+
 def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
-    """Recovery, sleep, guardrails, NEAT, and load cross-checks from Fitbit Air.
+    """Recovery, sleep, guardrails, NEAT, cardio, and load cross-checks from Fitbit Air.
 
     Returns None when no Fitbit data is available so pre-Fitbit builds keep
     working unchanged. Also enriches `recent_sess` entries in-place with
@@ -1264,11 +1439,49 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
             d = datetime.fromisoformat(str(iso)[:10]).date()
         except ValueError:
             continue
-        days_by_date[d] = row
+        # Copy so derived keys (e.g. hr_dip_pct) never mutate caller's input
+        r = dict(row)
+        rhr_v = r.get("rhr_bpm")
+        nrem_v = r.get("non_rem_hr_bpm")
+        if rhr_v is not None and nrem_v is not None:
+            try:
+                rf, nf = float(rhr_v), float(nrem_v)
+                if rf > 0 and nf > 0:
+                    r["hr_dip_pct"] = round(100.0 * (rf - nf) / rf, 1)
+            except (TypeError, ValueError):
+                pass
+        days_by_date[d] = r
     if not days_by_date:
         return None
 
     hrv = _rolling_metric(days_by_date, "hrv_ms", ndigits=1)
+    hrv_ln = _hrv_ln_metrics(days_by_date)
+    if hrv and hrv_ln:
+        ln_by = hrv_ln["by_date"]
+        for pt in hrv["series"]:
+            extra = ln_by.get(pt["d"])
+            if extra:
+                pt.update({
+                    "ln_v": extra["ln_v"],
+                    "ln_s7": extra["ln_s7"],
+                    "s7_geo_ms": extra["s7_geo_ms"],
+                    "cv7": extra.get("cv7"),
+                    "swc_low_ms": extra.get("swc_low_ms"),
+                    "swc_high_ms": extra.get("swc_high_ms"),
+                })
+        hrv.update({
+            "ln_s7": hrv_ln["ln_s7"],
+            "s7_geo_ms": hrv_ln["s7_geo_ms"],
+            "cv7": hrv_ln["cv7"],
+            "cv_base_med": hrv_ln["cv_base_med"],
+            "cv_swc_low": hrv_ln["cv_swc_low"],
+            "cv_swc_high": hrv_ln["cv_swc_high"],
+            "swc_low_ms": hrv_ln["swc_low_ms"],
+            "swc_high_ms": hrv_ln["swc_high_ms"],
+            "mean_state": hrv_ln["mean_state"],
+            "cv_state": hrv_ln["cv_state"],
+            "quadrant": hrv_ln["quadrant"],
+        })
     rhr = _rolling_metric(days_by_date, "rhr_bpm", ndigits=1)
 
     guardrails = {
@@ -1278,6 +1491,21 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
                            ndigits=1),
         "spo2": _guardrail(days_by_date, "spo2_pct", "SpO2", "%",
                            ndigits=1, low_warn=95.0, low_bad=93.0),
+    }
+
+    # Measure 2: Autonomic depth (non-REM HR dip %, HRV Shannon entropy, deep-sleep RMSSD)
+    deep_m = _rolling_metric(days_by_date, "hrv_deep_ms", ndigits=1)
+    deep_block = None
+    if deep_m:
+        deep_block = _strip_internal(deep_m)
+        if hrv:
+            deep_block["vs_all_ms"] = round(deep_m["s7"] - hrv["s7"], 1)
+    autonomic_depth = {
+        "dip": _guardrail(days_by_date, "hr_dip_pct", "Non-REM HR dip", "%",
+                          ndigits=1, low_warn=8.0, low_bad=5.0, low_only=True),
+        "entropy": _guardrail(days_by_date, "hrv_entropy", "HRV entropy", "bits",
+                              ndigits=2, low_only=True),
+        "deep_hrv": deep_block,
     }
 
     # Transparent autonomic summary — no black-box 0–100 score.
@@ -1304,7 +1532,8 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
     if status != "calibrating":
         parts = []
         if hrv and hrv["baseline_ready"]:
-            parts.append("HRV %.0f ms vs %.0f ms 28d median" % (hrv["s7"], hrv["base_med"]))
+            q = hrv.get("quadrant")
+            parts.append("HRV %.0f ms (%s)" % (hrv["s7"], q or "28d"))
         if rhr and rhr["baseline_ready"]:
             delta_rhr = rhr["s7"] - rhr["base_med"]
             parts.append("RHR %+.1f bpm vs baseline" % delta_rhr)
@@ -1316,12 +1545,14 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
     summary = {
         "status": status,
         "reason": reason,
+        "quadrant": hrv.get("quadrant") if hrv else "calibrating",
         "last_date": max(days_by_date).isoformat(),
         "day_count": len(days_by_date),
     }
 
-    # Sleep architecture, efficiency, and 14d midpoint consistency (IST)
+    # Measure 3 & 4: Sleep architecture, SRI, awakenings, and nocturnal HR nadir timing
     sleep_m = _rolling_metric(days_by_date, "sleep_min", ndigits=0)
+    sri_block = sleep_regularity_index(days_by_date)
     sleep_block = None
     if sleep_m:
         sleep_series = []
@@ -1336,6 +1567,7 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
                 "rem": raw.get("sleep_rem_min"),
                 "light": raw.get("sleep_light_min"),
                 "awake": raw.get("sleep_awake_min"),
+                "awakenings": raw.get("sleep_awakenings"),
                 "eff": raw.get("sleep_efficiency"),
                 "start_ist": raw.get("sleep_start_ist"),
                 "end_ist": raw.get("sleep_end_ist"),
@@ -1343,42 +1575,138 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
             })
         last7 = sleep_series[-7:]
         effs = [x["eff"] for x in last7 if x["eff"] is not None]
+        awaks = [x["awakenings"] for x in last7 if x["awakenings"] is not None]
         deep_sh = [100.0 * x["deep"] / x["total"]
                    for x in last7 if x["deep"] is not None and x["total"] > 0]
         rem_sh = [100.0 * x["rem"] / x["total"]
                   for x in last7 if x["rem"] is not None and x["total"] > 0]
         mids_14 = [x["mid_min"] for x in sleep_series[-14:] if x["mid_min"] is not None]
+
+        # Nocturnal HR nadir series (last 30 nights with nadir data)
+        nadir_pts = []
+        for d in sorted(days_by_date):
+            raw = days_by_date[d]
+            if raw.get("sleep_hr_nadir_pct") is None:
+                continue
+            nadir_pts.append({
+                "d": d.isoformat(),
+                "nadir_pct": round(float(raw["sleep_hr_nadir_pct"]), 1),
+                "nadir_bpm": round(float(raw["sleep_hr_nadir_bpm"]), 1)
+                if raw.get("sleep_hr_nadir_bpm") is not None else None,
+                "first_bpm": raw.get("sleep_hr_first_half_bpm"),
+                "second_bpm": raw.get("sleep_hr_second_half_bpm"),
+                "curve": raw.get("sleep_hr_curve"),
+            })
+        nadir_block = None
+        if nadir_pts:
+            n_last7 = nadir_pts[-7:]
+            n_last14 = nadir_pts[-14:]
+            nbpms = [x["nadir_bpm"] for x in n_last7 if x["nadir_bpm"] is not None]
+            curves = Counter(x["curve"] for x in n_last14 if x.get("curve"))
+            nadir_block = {
+                "series": nadir_pts[-30:],
+                "latest": nadir_pts[-1],
+                "nadir_pct_s7": round(sum(x["nadir_pct"] for x in n_last7) / len(n_last7), 1),
+                "nadir_bpm_s7": round(sum(nbpms) / len(nbpms), 1) if nbpms else None,
+                "early_share_14d": round(
+                    100.0 * sum(1 for x in n_last14 if x["nadir_pct"] <= 55.0) / len(n_last14), 1
+                ),
+                "curve_counts_14d": dict(curves),
+            }
+
         sleep_block = {
             "series": sleep_series,
             "latest": sleep_series[-1],
             "s7_min": int(round(sleep_m["s7"])),
             "eff_s7": round(sum(effs) / len(effs), 1) if effs else None,
+            "awakenings_s7": round(sum(awaks) / len(awaks), 1) if awaks else None,
             "deep_pct_s7": round(sum(deep_sh) / len(deep_sh), 1) if deep_sh else None,
             "rem_pct_s7": round(sum(rem_sh) / len(rem_sh), 1) if rem_sh else None,
             "midpoint_sd_14d": round(_stdev(mids_14), 1) if len(mids_14) >= 2 else None,
+            "sri": sri_block,
+            "nadir": nadir_block,
         }
 
-    # NEAT, Active Zone Minutes, VO2 max, and weekly cut vs. NEAT alignment
+    # Measure 5: NEAT compensation, zone-split AZM, active minutes, kcal expenditure
     steps_m = _rolling_metric(days_by_date, "steps", ndigits=0)
     steps_block = None
+    drift_pct = None
     if steps_m:
         all_step_vals = [r["v"] for r in steps_m["all_by_date"].values()]
         avg28 = round(sum(all_step_vals[-28:]) / len(all_step_vals[-28:])) if all_step_vals else None
+        s7_steps = int(round(steps_m["s7"]))
+        if avg28 and avg28 > 0:
+            drift_pct = round(100.0 * (s7_steps - avg28) / avg28, 1)
         steps_block = {
             "series": [{"d": r["d"], "v": int(round(r["v"])), "s7": int(round(r["s7"]))}
                        for r in steps_m["series"]],
             "latest": int(round(steps_m["latest"]["v"])),
             "d": steps_m["latest"]["d"],
-            "s7": int(round(steps_m["s7"])),
+            "s7": s7_steps,
             "avg28": avg28,
         }
 
     sorted_dates = sorted(days_by_date)
     last_d = sorted_dates[-1]
-    azm_cut = last_d - timedelta(days=6)
+    cut_7d = last_d - timedelta(days=6)
     azm_vals = [days_by_date[d]["azm"] for d in sorted_dates
-                if d >= azm_cut and days_by_date[d].get("azm") is not None]
+                if d >= cut_7d and days_by_date[d].get("azm") is not None]
     azm_7d = int(sum(azm_vals)) if azm_vals else None
+
+    fb_vals = [days_by_date[d]["azm_fat_burn"] for d in sorted_dates
+               if d >= cut_7d and days_by_date[d].get("azm_fat_burn") is not None]
+    cd_vals = [days_by_date[d]["azm_cardio"] for d in sorted_dates
+               if d >= cut_7d and days_by_date[d].get("azm_cardio") is not None]
+    pk_vals = [days_by_date[d]["azm_peak"] for d in sorted_dates
+               if d >= cut_7d and days_by_date[d].get("azm_peak") is not None]
+    azm_zones_7d = None
+    if fb_vals or cd_vals or pk_vals:
+        azm_zones_7d = {
+            "fat_burn": int(sum(fb_vals)),
+            "cardio": int(sum(cd_vals)),
+            "peak": int(sum(pk_vals)),
+        }
+
+    def _waking_sedentary(raw):
+        l_m = raw.get("active_light_min")
+        m_m = raw.get("active_mod_min")
+        v_m = raw.get("active_vig_min")
+        if l_m is None and m_m is None and v_m is None:
+            return None
+        sl_m = raw.get("sleep_in_bed_min") or raw.get("sleep_min")
+        if sl_m is None:
+            return None
+        active = (l_m or 0) + (m_m or 0) + (v_m or 0)
+        return max(0, int(round(1440 - sl_m - active)))
+
+    act_l = [days_by_date[d]["active_light_min"] for d in sorted_dates
+             if d >= cut_7d and days_by_date[d].get("active_light_min") is not None]
+    act_m = [days_by_date[d]["active_mod_min"] for d in sorted_dates
+             if d >= cut_7d and days_by_date[d].get("active_mod_min") is not None]
+    act_v = [days_by_date[d]["active_vig_min"] for d in sorted_dates
+             if d >= cut_7d and days_by_date[d].get("active_vig_min") is not None]
+    sed_w = [_waking_sedentary(days_by_date[d]) for d in sorted_dates if d >= cut_7d]
+    sed_w = [x for x in sed_w if x is not None]
+    active_min_7d = None
+    if act_l or act_m or act_v:
+        active_min_7d = {
+            "light": round(sum(act_l) / len(act_l)) if act_l else 0,
+            "moderate": round(sum(act_m) / len(act_m)) if act_m else 0,
+            "vigorous": round(sum(act_v) / len(act_v)) if act_v else 0,
+            "sedentary_waking": round(sum(sed_w) / len(sed_w)) if sed_w else None,
+        }
+
+    kcal_m = _rolling_metric(days_by_date, "total_kcal", ndigits=0)
+    kcal_block = None
+    if kcal_m:
+        all_kc = [r["v"] for r in kcal_m["all_by_date"].values()]
+        kc28 = round(sum(all_kc[-28:]) / len(all_kc[-28:])) if all_kc else None
+        kc7 = int(round(kcal_m["s7"]))
+        kcal_block = {
+            "s7": kc7,
+            "avg28": kc28,
+            "drift": kc7 - kc28 if kc28 is not None else None,
+        }
 
     vo2_pts = [(d, float(days_by_date[d]["vo2_max"])) for d in sorted_dates
                if days_by_date[d].get("vo2_max") is not None]
@@ -1418,6 +1746,14 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
         az_vals = [r["azm"] for r in rows if r.get("azm") is not None]
         sl_vals = [r["sleep_min"] for r in rows if r.get("sleep_min") is not None]
         kc_vals = [r["total_kcal"] for r in rows if r.get("total_kcal") is not None]
+        lt_vals = [r["active_light_min"] for r in rows if r.get("active_light_min") is not None]
+        mv_vals = [(r.get("active_mod_min") or 0) + (r.get("active_vig_min") or 0)
+                   for r in rows
+                   if r.get("active_mod_min") is not None or r.get("active_vig_min") is not None]
+        sd_vals = [x for x in (_waking_sedentary(r) for r in rows) if x is not None]
+        fb_wk = [r["azm_fat_burn"] for r in rows if r.get("azm_fat_burn") is not None]
+        cp_wk = [(r.get("azm_cardio") or 0) + (r.get("azm_peak") or 0)
+                 for r in rows if r.get("azm_cardio") is not None or r.get("azm_peak") is not None]
         weekly_neat.append({
             "w": wk.isoformat(),
             "weight_rate_kg": rate,
@@ -1425,6 +1761,11 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
             "azm_sum": int(sum(az_vals)) if az_vals else None,
             "sleep_avg_min": round(sum(sl_vals) / len(sl_vals)) if sl_vals else None,
             "kcal_avg": round(sum(kc_vals) / len(kc_vals)) if kc_vals else None,
+            "light_avg": round(sum(lt_vals) / len(lt_vals)) if lt_vals else None,
+            "mod_vig_avg": round(sum(mv_vals) / len(mv_vals)) if mv_vals else None,
+            "sedentary_avg": round(sum(sd_vals) / len(sd_vals)) if sd_vals else None,
+            "azm_fat_burn_sum": int(sum(fb_wk)) if fb_wk else None,
+            "azm_cardio_peak_sum": int(sum(cp_wk)) if cp_wk else None,
         })
 
     # Weekly systemic load vs. autonomic response (last 12 weeks from weekly_vol)
@@ -1458,7 +1799,83 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
                 "rhr_z_avg": round(sum(rz_vals) / len(rz_vals), 2) if rz_vals else None,
             })
 
-    # Enrich recent sessions with prior-night sleep & morning HRV/RHR
+    # Measure 6: Lifting-session cardiovascular cost & incline-walk finisher summaries
+    strength_ex = []
+    finisher_ex = []
+    strength_by_day = {}
+    finisher_by_day = {}
+    for d in sorted_dates:
+        iso = d.isoformat()
+        exs = days_by_date[d].get("exercises") or []
+        st_cands = [e for e in exs if e.get("type") == "STRENGTH_TRAINING" and e.get("avg_hr") is not None]
+        if st_cands:
+            best_st = max(st_cands, key=lambda e: (e.get("duration_min") or 0))
+            rec_st = {
+                "d": iso,
+                "avg_hr": best_st["avg_hr"],
+                "azm": best_st.get("azm"),
+                "kcal": best_st.get("kcal"),
+                "duration_min": best_st.get("duration_min"),
+            }
+            strength_ex.append(rec_st)
+            strength_by_day[d] = rec_st
+
+        fin_cands = [
+            e for e in exs
+            if e.get("type") == "INCLINE_WALK"
+            or (e.get("type") in ("WALK", "WALKING", "TREADMILL") and (e.get("duration_min") or 0) >= 10)
+        ]
+        if fin_cands:
+            best_fin = max(
+                fin_cands,
+                key=lambda e: (1 if e.get("type") == "INCLINE_WALK" else 0,
+                               1 if e.get("avg_hr") is not None else 0,
+                               e.get("duration_min") or 0),
+            )
+            dur = best_fin.get("duration_min") or 0
+            dist = best_fin.get("distance_km")
+            hr_v = best_fin.get("avg_hr")
+            hr_per_kmh = None
+            if hr_v and dist and dur > 0:
+                kmh = dist / (dur / 60.0)
+                if kmh > 0.5:
+                    hr_per_kmh = round(hr_v / kmh, 1)
+            rec_fin = {
+                "d": iso,
+                "type": best_fin.get("type"),
+                "avg_hr": hr_v,
+                "duration_min": dur,
+                "distance_km": dist,
+                "azm": best_fin.get("azm"),
+                "hr_per_kmh": hr_per_kmh,
+            }
+            finisher_ex.append(rec_fin)
+            finisher_by_day[d] = rec_fin
+
+    cardio_block = None
+    if strength_ex or finisher_ex:
+        cut_28 = (last_d - timedelta(days=27)).isoformat()
+        st_recent = strength_ex[-20:]
+        fin_recent = finisher_ex[-20:]
+        fin_hrs = [x["avg_hr"] for x in fin_recent if x.get("avg_hr") is not None]
+        fin_kms = [x["distance_km"] for x in fin_recent if x.get("distance_km") is not None]
+        fin_mins = [x["duration_min"] for x in fin_recent if x.get("duration_min")]
+        cardio_block = {
+            "strength": {
+                "series": st_recent,
+                "mean_hr": round(sum(x["avg_hr"] for x in st_recent) / len(st_recent), 1) if st_recent else None,
+                "count_28d": sum(1 for x in strength_ex if x["d"] >= cut_28),
+            },
+            "finishers": {
+                "series": fin_recent,
+                "count_28d": sum(1 for x in finisher_ex if x["d"] >= cut_28),
+                "mean_hr": round(sum(fin_hrs) / len(fin_hrs), 1) if fin_hrs else None,
+                "mean_km": round(sum(fin_kms) / len(fin_kms), 2) if fin_kms else None,
+                "mean_min": round(sum(fin_mins) / len(fin_mins), 1) if fin_mins else None,
+            },
+        }
+
+    # Enrich recent sessions with prior-night sleep, morning HRV/RHR, and Fitbit session cardio
     for ses in recent_sess or []:
         iso = ses.get("d")
         if not iso:
@@ -1479,6 +1896,21 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
                 rec["hrv_z"] = hrv_by_iso[iso]["z"]
         if raw.get("rhr_bpm") is not None:
             rec["rhr_bpm"] = int(round(float(raw["rhr_bpm"])))
+        if sd in strength_by_day:
+            st_d = strength_by_day[sd]
+            rec["session_hr"] = st_d["avg_hr"]
+            if st_d.get("azm") is not None:
+                rec["session_azm"] = st_d["azm"]
+            if st_d.get("kcal") is not None:
+                rec["session_kcal"] = st_d["kcal"]
+        if sd in finisher_by_day:
+            fn_d = finisher_by_day[sd]
+            if fn_d.get("avg_hr") is not None:
+                rec["finisher_hr"] = fn_d["avg_hr"]
+            if fn_d.get("duration_min"):
+                rec["finisher_min"] = fn_d["duration_min"]
+            if fn_d.get("distance_km") is not None:
+                rec["finisher_km"] = fn_d["distance_km"]
         if rec:
             ses["rec"] = rec
 
@@ -1510,14 +1942,20 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
         "summary": summary,
         "hrv": _strip_internal(hrv),
         "rhr": _strip_internal(rhr),
+        "autonomic_depth": autonomic_depth,
         "sleep": sleep_block,
         "guardrails": guardrails,
         "neat": {
             "steps": steps_block,
+            "drift_pct": drift_pct,
             "azm_7d": azm_7d,
+            "azm_zones_7d": azm_zones_7d,
+            "active_min_7d": active_min_7d,
+            "kcal": kcal_block,
             "vo2_max": vo2_block,
             "weekly_neat": weekly_neat,
         },
+        "cardio": cardio_block,
         "weekly_load": weekly_load,
         "sleep_split": sleep_split,
     }
@@ -1739,17 +2177,23 @@ def notes(m, cats, sessions, has_fitbit=False):
     ]
     if has_fitbit:
         out.extend([
-            {"k": "Autonomic band", "v": "Overnight RMSSD HRV and resting heart rate "
-                                         "from Fitbit Air (Google Health API v4) are "
-                                         "read against your strictly-prior 28-day "
-                                         "median ± 1 SD. There is no black-box 0–100 "
-                                         "readiness score: deviations show directly "
-                                         "as z-scores against your own normal band."},
-            {"k": "Sleep bucketing", "v": "Sleep sessions are assigned to their IST "
-                                          "wake-up date. Midpoint consistency is the "
-                                          "14-day SD of sleep midpoint relative to "
-                                          "midnight so nights crossing 00:00 do not "
-                                          "wrap or inflate variance."},
+            {"k": "lnRMSSD & CV", "v": "Overnight RMSSD HRV from Fitbit Air is "
+                                       "log-transformed (lnRMSSD) to normalize right-skewed "
+                                       "readings, smoothed over 7 days against a strictly-prior "
+                                       "28-day Smallest Worthwhile Change band (±0.5 SD), and "
+                                       "paired with 7-day lnRMSSD CV (Plews / Buchheit / Altini) "
+                                       "to separate adapting, acute-load, overreaching, and "
+                                       "maladaptation without a black-box readiness score."},
+            {"k": "Autonomic depth", "v": "Non-REM HR dip % compares sleeping NREM heart rate "
+                                          "against daytime RHR (healthy dip ≥10%). Shannon entropy "
+                                          "measures beat-interval pattern complexity relative to "
+                                          "your own 28-day baseline; drops signal reduced autonomic "
+                                          "adaptability under systemic stress or muscle damage."},
+            {"k": "Sleep & SRI", "v": "Sleep sessions bucket to their IST wake-up date. The "
+                                      "Sleep Regularity Index (Phillips / Windred, 0–100) "
+                                      "measures 24-hour sleep/wake state matching across 5-minute "
+                                      "epochs over 14 days. Nocturnal HR nadir timing comes from "
+                                      "30-minute heart-rate rollups during sleep."},
             {"k": "Guardrails", "v": "Overnight skin temperature delta, respiratory "
                                      "rate, and SpO2 stay quiet inside normal range "
                                      "and only flag on ≥1.5 SD / clinical-threshold "

@@ -207,6 +207,7 @@
                color: var(--muted); }
   .readout b { font-size: 13px; font-weight: 620; color: var(--ink); }
   .readout b.up { color: var(--bad); } .readout b.down { color: var(--good); }
+  .readout b.warn { color: var(--warn); }
 
   /* ---------- lift rows inside a pattern card ---------- */
   .lifts { margin: 10px 0 0; border-top: 1px solid var(--grid); }
@@ -491,6 +492,16 @@
         <div class="g-list" id="fig-guardrails"></div>
       </div>
 
+      <div class="card p6">
+        <p class="card-h">Autonomic depth <span class="r" id="auto-depth-r">—</span></p>
+        <div class="g-list" id="fig-auto-depth"></div>
+      </div>
+      <div class="card p6 flush">
+        <p class="card-h">Nocturnal HR nadir <span class="r" id="nadir-r">—</span></p>
+        <div class="legend" id="legend-nadir"></div>
+        <div id="fig-nadir"></div>
+      </div>
+
       <div class="card p7 flush">
         <p class="card-h">Sleep architecture <span class="r" id="sleep-r">—</span></p>
         <div class="legend" id="legend-sleep"></div>
@@ -498,6 +509,7 @@
       </div>
       <div class="card p5 flush">
         <p class="card-h">Cut pace vs. NEAT <span class="r" id="neat-r">—</span></p>
+        <div class="readout" id="ro-neat"></div>
         <div id="fig-neat"></div>
       </div>
 
@@ -505,6 +517,13 @@
         <p class="card-h">Systemic load vs. autonomic trend <span class="r" id="load-rec-r">—</span></p>
         <div class="legend" id="legend-load-rec"></div>
         <div id="fig-load-rec"></div>
+      </div>
+
+      <div class="card p flush">
+        <p class="card-h">Session cardio &amp; incline finishers <span class="r" id="cardio-r">—</span></p>
+        <div class="readout" id="ro-cardio"></div>
+        <div class="legend" id="legend-cardio"></div>
+        <div id="fig-cardio"></div>
       </div>
     </div>
   </section>
@@ -2032,6 +2051,21 @@
         if (rp.length) {
           html += '<div class="total">' + rp.join(" · ") + "</div>";
         }
+        var cp = [];
+        if (r.rec.session_hr != null) {
+          cp.push("Lift " + Math.round(r.rec.session_hr) + " bpm" +
+            (r.rec.session_azm != null ? " (" + r.rec.session_azm + " AZM)" : ""));
+        }
+        if (r.rec.finisher_hr != null || r.rec.finisher_km != null) {
+          var fp = "Finisher";
+          if (r.rec.finisher_min != null) fp += " " + r.rec.finisher_min + "m";
+          if (r.rec.finisher_km != null) fp += " · " + r.rec.finisher_km.toFixed(2) + " km";
+          if (r.rec.finisher_hr != null) fp += " · " + Math.round(r.rec.finisher_hr) + " bpm";
+          cp.push(fp);
+        }
+        if (cp.length) {
+          html += '<div class="total">' + cp.join("<br>") + "</div>";
+        }
       }
       s.appendChild(tipOn(el("rect", { x: L + slot * i, y: T, width: slot, height: ph,
                                        class: "hit" }), html));
@@ -2685,9 +2719,11 @@
     if ((!hrv || !hrv.series.length) && (!rhr || !rhr.series.length)) {
       throw new Error("no HRV or RHR readings");
     }
+    var hasCv = !!(hrv && hrv.series.some(function (p) { return p.cv7 != null; }));
     legend("legend-autonomic", [
-      { l: "7d mean", c: "var(--series-1)" },
-      { l: "28d normal band (±1 SD)", c: "var(--rule)" },
+      { l: "HRV 7d (lnRMSSD)", c: "var(--series-1)" },
+      { l: "SWC (±0.5 SD)", c: "var(--rule)" },
+      { l: "HRV 7d CV (%)", c: "var(--series-3)" },
       { l: "RHR 7d mean", c: "var(--series-2)" }
     ]);
 
@@ -2698,13 +2734,15 @@
     var t0 = dnum(allD[0]), t1 = dnum(allD[allD.length - 1]);
     if (t1 === t0) t1 = t0 + 86400000;
 
-    var W = 680, H = 300, L = 44, R = 14, T = 16, MID = 22, B = 24;
-    var pw = W - L - R, ph = (H - T - MID - B) / 2;
+    var W = 680, L = 44, R = 14, T = 16, MID = 22, B = 24;
+    var pw = W - L - R;
+    var phHrv = 112, phCv = hasCv ? 72 : 0, phRhr = 104;
+    var H = T + phHrv + (hasCv ? MID + phCv : 0) + MID + phRhr + B;
     var s = svg("fig-autonomic", W, H);
-    s.setAttribute("aria-label", "Overnight HRV and resting heart rate against personal 28-day bands");
+    s.setAttribute("aria-label", "Overnight HRV with SWC band, 7-day HRV CV, and resting heart rate");
     function X(iso) { return L + (dnum(iso) - t0) / (t1 - t0) * pw; }
 
-    function drawPanel(metric, topY, title, unit, color, lowerBetter) {
+    function drawMetricPanel(metric, topY, ph, title, unit, color, lowerBetter, useSwc) {
       s.appendChild(el("text", { x: L, y: topY - 4, class: "tick" }, title));
       if (!metric || !metric.series.length) {
         s.appendChild(el("text", { x: L + pw / 2, y: topY + ph / 2, class: "tick",
@@ -2714,9 +2752,12 @@
       var pts = metric.series;
       var vals = [];
       pts.forEach(function (p) {
-        vals.push(p.v, p.s7);
-        if (p.band_low != null) vals.push(p.band_low);
-        if (p.band_high != null) vals.push(p.band_high);
+        var smoothV = useSwc && p.s7_geo_ms != null ? p.s7_geo_ms : p.s7;
+        var bLo = useSwc && p.swc_low_ms != null ? p.swc_low_ms : p.band_low;
+        var bHi = useSwc && p.swc_high_ms != null ? p.swc_high_ms : p.band_high;
+        vals.push(p.v, smoothV);
+        if (bLo != null) vals.push(bLo);
+        if (bHi != null) vals.push(bHi);
       });
       var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
       var pad = Math.max((hi - lo) * 0.14, 2);
@@ -2730,47 +2771,112 @@
           "text-anchor": "end" }, Math.round(v)));
       });
 
-      /* 28-day normal band polygon where baseline exists */
-      var banded = pts.filter(function (p) { return p.band_low != null && p.band_high != null; });
+      var banded = pts.filter(function (p) {
+        var bLo = useSwc && p.swc_low_ms != null ? p.swc_low_ms : p.band_low;
+        var bHi = useSwc && p.swc_high_ms != null ? p.swc_high_ms : p.band_high;
+        return bLo != null && bHi != null;
+      });
       if (banded.length >= 2) {
         var topEdge = banded.map(function (p, i) {
-          return (i ? "L" : "M") + X(p.d).toFixed(1) + " " + Y(p.band_high).toFixed(1);
+          var bHi = useSwc && p.swc_high_ms != null ? p.swc_high_ms : p.band_high;
+          return (i ? "L" : "M") + X(p.d).toFixed(1) + " " + Y(bHi).toFixed(1);
         }).join(" ");
         var botEdge = banded.slice().reverse().map(function (p) {
-          return "L" + X(p.d).toFixed(1) + " " + Y(p.band_low).toFixed(1);
+          var bLo = useSwc && p.swc_low_ms != null ? p.swc_low_ms : p.band_low;
+          return "L" + X(p.d).toFixed(1) + " " + Y(bLo).toFixed(1);
         }).join(" ");
         s.appendChild(el("path", { d: topEdge + " " + botEdge + " Z",
-          fill: "var(--rule)", "fill-opacity": 0.28, stroke: "none" }));
+          fill: "var(--rule)", "fill-opacity": 0.30, stroke: "none" }));
         var medPath = brokenPath(banded.map(function (p) {
-          return { x: X(p.d), y: Y(p.base_med), t: dnum(p.d) };
+          var mid = useSwc && p.swc_low_ms != null && p.swc_high_ms != null
+            ? (p.swc_low_ms + p.swc_high_ms) / 2 : p.base_med;
+          return { x: X(p.d), y: Y(mid), t: dnum(p.d) };
         }), 5);
         s.appendChild(el("path", { d: medPath, fill: "none", stroke: "var(--muted)",
           "stroke-width": 1, "stroke-dasharray": "3 4" }));
       }
 
       var linePath = brokenPath(pts.map(function (p) {
-        return { x: X(p.d), y: Y(p.s7), t: dnum(p.d) };
+        var smoothV = useSwc && p.s7_geo_ms != null ? p.s7_geo_ms : p.s7;
+        return { x: X(p.d), y: Y(smoothV), t: dnum(p.d) };
       }), 5);
       s.appendChild(el("path", { d: linePath, class: "line", stroke: color }));
 
       pts.forEach(function (p) {
+        var smoothV = useSwc && p.s7_geo_ms != null ? p.s7_geo_ms : p.s7;
+        var bLo = useSwc && p.swc_low_ms != null ? p.swc_low_ms : p.band_low;
+        var bHi = useSwc && p.swc_high_ms != null ? p.swc_high_ms : p.band_high;
         var out = false;
-        if (p.z != null) out = lowerBetter ? p.z >= 1.2 : p.z <= -1.2;
+        if (useSwc && p.swc_low_ms != null) out = p.v < p.swc_low_ms;
+        else if (p.z != null) out = lowerBetter ? p.z >= 1.2 : p.z <= -1.2;
         s.appendChild(tipOn(el("circle", {
           cx: X(p.d), cy: Y(p.v), r: out ? 3.2 : 2.3,
           fill: out ? "var(--warn)" : color, "fill-opacity": out ? 0.95 : 0.48
         }), tk(longDate(p.d) + " · " + title) +
-          tv("<b>" + fmt1(p.v) + " " + unit + "</b> · 7d " + fmt1(p.s7) + " " + unit +
-             (p.base_med != null
-               ? "<br>28d band " + fmt1(p.band_low) + "–" + fmt1(p.band_high) +
-                 " (z " + (p.z >= 0 ? "+" : "") + p.z.toFixed(2) + ")"
+          tv("<b>" + fmt1(p.v) + " " + unit + "</b> · 7d " + fmt1(smoothV) + " " + unit +
+             (bLo != null && bHi != null
+               ? "<br>" + (useSwc && p.swc_low_ms != null ? "SWC " : "28d band ") +
+                 fmt1(bLo) + "–" + fmt1(bHi) + " " + unit +
+                 (p.cv7 != null ? " · CV " + fmt1(p.cv7) + "%" : "")
                : "<br>building 28d baseline"))));
       });
       s.appendChild(el("line", { x1: L, x2: W - R, y1: topY + ph, y2: topY + ph, class: "baseline" }));
     }
 
-    drawPanel(hrv, T, "HRV (ms)", "ms", "var(--series-1)", false);
-    drawPanel(rhr, T + ph + MID, "Resting HR (bpm)", "bpm", "var(--series-2)", true);
+    drawMetricPanel(hrv, T, phHrv, "HRV (ms · lnRMSSD 7d + SWC)", "ms", "var(--series-1)", false, true);
+
+    if (hasCv) {
+      var cvTop = T + phHrv + MID;
+      s.appendChild(el("text", { x: L, y: cvTop - 4, class: "tick" }, "HRV 7d CV (%) · volatility"));
+      var cvPts = hrv.series.filter(function (p) { return p.cv7 != null; });
+      var cvVals = cvPts.map(function (p) { return p.cv7; });
+      if (hrv.cv_base_med != null) cvVals.push(hrv.cv_base_med);
+      if (hrv.cv_swc_low != null) cvVals.push(hrv.cv_swc_low);
+      if (hrv.cv_swc_high != null) cvVals.push(hrv.cv_swc_high);
+      var cLo = Math.max(0, Math.floor(Math.min.apply(null, cvVals) - 1));
+      var cHi = Math.ceil(Math.max.apply(null, cvVals) + 1);
+      if (cHi - cLo < 3) cHi = cLo + 3;
+      function Yc(v) { return cvTop + phCv - (v - cLo) / (cHi - cLo) * phCv; }
+
+      [cLo, (cLo + cHi) / 2, cHi].forEach(function (v) {
+        var y = Yc(v);
+        s.appendChild(el("line", { x1: L, x2: W - R, y1: y, y2: y, class: "gridline" }));
+        s.appendChild(el("text", { x: L - 6, y: y + 3.5, class: "tick",
+          "text-anchor": "end" }, fmt1(v)));
+      });
+      if (hrv.cv_swc_low != null && hrv.cv_swc_high != null) {
+        s.appendChild(el("rect", {
+          x: L, y: Yc(hrv.cv_swc_high), width: pw,
+          height: Math.max(Yc(hrv.cv_swc_low) - Yc(hrv.cv_swc_high), 1),
+          fill: "var(--rule)", "fill-opacity": 0.28
+        }));
+      }
+      if (hrv.cv_base_med != null) {
+        s.appendChild(el("line", {
+          x1: L, x2: W - R, y1: Yc(hrv.cv_base_med), y2: Yc(hrv.cv_base_med),
+          stroke: "var(--muted)", "stroke-width": 1, "stroke-dasharray": "3 4"
+        }));
+      }
+      if (cvPts.length > 1) {
+        s.appendChild(el("path", {
+          d: brokenPath(cvPts.map(function (p) { return { x: X(p.d), y: Yc(p.cv7), t: dnum(p.d) }; }), 5),
+          class: "line", stroke: "var(--series-3)"
+        }));
+      }
+      cvPts.forEach(function (p) {
+        var high = hrv.cv_swc_high != null && p.cv7 > hrv.cv_swc_high;
+        s.appendChild(tipOn(el("circle", {
+          cx: X(p.d), cy: Yc(p.cv7), r: high ? 3 : 2.1,
+          fill: high ? "var(--warn)" : "var(--series-3)", "fill-opacity": high ? 0.95 : 0.6
+        }), tk(longDate(p.d) + " · HRV 7d CV") +
+          tv("<b>" + fmt1(p.cv7) + "%</b>" +
+             (hrv.cv_base_med != null ? "<br>28d median " + fmt1(hrv.cv_base_med) + "%" : ""))));
+      });
+      s.appendChild(el("line", { x1: L, x2: W - R, y1: cvTop + phCv, y2: cvTop + phCv, class: "baseline" }));
+    }
+
+    var rhrTop = T + phHrv + (hasCv ? MID + phCv : 0) + MID;
+    drawMetricPanel(rhr, rhrTop, phRhr, "Resting HR (bpm)", "bpm", "var(--series-2)", true, false);
 
     var nTicks = Math.min(6, allD.length);
     for (var k = 0; k < nTicks; k++) {
@@ -2779,37 +2885,28 @@
         "text-anchor": k === 0 ? "start" : k === nTicks - 1 ? "end" : "middle" },
         shortDate(allD[idx])));
     }
-    txt("autonomic-r", allD.length + " days · " + shortDate(allD[0]) + " → " +
-        shortDate(allD[allD.length - 1]));
+    var quadTag = hrv && hrv.quadrant && hrv.quadrant !== "calibrating" ? " · " + hrv.quadrant : "";
+    txt("autonomic-r", allD.length + " days" + quadTag);
   }
 
-  function guardrailRows(rec) {
-    var sum = rec.summary || {};
-    var statusColor = sum.status === "steady" ? "down"
-      : sum.status === "watch" ? "up" : null;
-    readout("ro-guard", [
-      { k: "Autonomic", v: sum.status || "—", c: statusColor },
-      { k: "Latest", v: sum.last_date ? shortDate(sum.last_date) : "—" },
-      { k: "Days logged", v: sum.day_count || 0 }
-    ]);
-    txt("guard-r", sum.reason || "30 days");
-
-    var host = document.getElementById("fig-guardrails");
+  function renderSparkRows(hostId, items) {
+    var host = document.getElementById(hostId);
     host.innerHTML = "";
-    var order = ["temp", "resp", "spo2"];
     var any = false;
-    order.forEach(function (k) {
-      var g = (rec.guardrails || {})[k];
-      if (!g || !g.series.length) return;
+    items.forEach(function (it) {
+      var g = it.g;
+      if (!g || !g.series || !g.series.length) return;
       any = true;
+      var flag = g.flag || "ok";
       var row = document.createElement("div");
-      row.className = "g-row" + (g.flag && g.flag !== "ok" ? " " + g.flag : "");
+      row.className = "g-row" + (flag !== "ok" ? " " + flag : "");
 
       var meta = document.createElement("div");
       meta.className = "g-meta";
+      var subText = it.sub != null ? it.sub
+        : (g.base_med != null ? "28d " + g.base_med.toFixed(it.dec) + it.unitSep + g.unit : "calibrating");
       meta.innerHTML = '<span class="g-name">' + g.label + '</span>' +
-        '<span class="g-sub">' + (g.base_med != null ? "28d " + fmt1(g.base_med) + g.unit : "calibrating") +
-        "</span>";
+        '<span class="g-sub">' + subText + "</span>";
 
       var sparkHost = document.createElement("div");
       sparkHost.className = "g-spark";
@@ -2831,7 +2928,7 @@
         sv.appendChild(el("rect", { x: P, y: Math.min(yHi, yLo), width: W - 2 * P,
           height: Math.max(Math.abs(yLo - yHi), 1), fill: "var(--rule)", "fill-opacity": 0.35 }));
       }
-      var stroke = g.flag === "bad" ? "var(--bad)" : g.flag === "warn" ? "var(--warn)" : "var(--ink-2)";
+      var stroke = flag === "bad" ? "var(--bad)" : flag === "warn" ? "var(--warn)" : (it.color || "var(--ink-2)");
       if (pts.length > 1) {
         var d = pts.map(function (p, i) {
           return (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p.v).toFixed(1);
@@ -2843,24 +2940,151 @@
         sv.appendChild(tipOn(el("circle", { cx: X(i), cy: Y(p.v), r: i === pts.length - 1 ? 3 : 2,
           fill: i === pts.length - 1 ? stroke : "transparent" }),
           tk(longDate(p.d) + " · " + g.label) +
-          tv("<b>" + (k === "temp" && p.v > 0 ? "+" : "") + p.v.toFixed(k === "temp" ? 2 : 1) +
-             " " + g.unit + "</b>")));
+          tv("<b>" + (it.signed && p.v > 0 ? "+" : "") + p.v.toFixed(it.dec) +
+             it.unitSep + g.unit + "</b>")));
       });
       sparkHost.appendChild(sv);
 
       var val = document.createElement("div");
-      val.className = "g-val" + (g.flag && g.flag !== "ok" ? " " + g.flag : "");
-      var formatted = (k === "temp" && g.latest > 0 ? "+" : "") +
-        g.latest.toFixed(k === "temp" ? 2 : 1) + g.unit;
-      val.innerHTML = formatted + "<small>" +
-        (g.z != null ? "z " + (g.z >= 0 ? "+" : "") + g.z.toFixed(1) : g.flag) + "</small>";
+      val.className = "g-val" + (flag !== "ok" ? " " + flag : "");
+      var latestV = typeof g.latest === "object" ? g.latest.v : g.latest;
+      var formatted = (it.signed && latestV > 0 ? "+" : "") +
+        latestV.toFixed(it.dec) + it.unitSep + g.unit;
+      var smallTxt = it.small != null ? it.small
+        : (g.z != null ? "z " + (g.z >= 0 ? "+" : "") + g.z.toFixed(1) : flag);
+      val.innerHTML = formatted + "<small>" + smallTxt + "</small>";
 
       row.appendChild(meta);
       row.appendChild(sparkHost);
       row.appendChild(val);
       host.appendChild(row);
     });
-    if (!any) throw new Error("no temperature, respiratory rate, or SpO2 readings");
+    return any;
+  }
+
+  function guardrailRows(rec) {
+    var sum = rec.summary || {};
+    var statusColor = sum.status === "steady" ? "down"
+      : sum.status === "watch" ? "up" : sum.status === "strained" ? "warn" : null;
+    readout("ro-guard", [
+      { k: "Autonomic", v: sum.status || "—", c: statusColor },
+      { k: "HRV state", v: sum.quadrant || "—" },
+      { k: "Latest", v: sum.last_date ? shortDate(sum.last_date) : "—" },
+      { k: "Days logged", v: sum.day_count || 0 }
+    ]);
+    txt("guard-r", sum.reason || "30 days");
+
+    var gr = rec.guardrails || {};
+    var ok = renderSparkRows("fig-guardrails", [
+      { g: gr.temp, dec: 2, signed: true, unitSep: "" },
+      { g: gr.resp, dec: 1, signed: false, unitSep: " " },
+      { g: gr.spo2, dec: 1, signed: false, unitSep: "" }
+    ]);
+    if (!ok) throw new Error("no temperature, respiratory rate, or SpO2 readings");
+  }
+
+  function autonomicDepthRows(rec) {
+    var ad = rec.autonomic_depth || {};
+    var items = [];
+    if (ad.dip) {
+      items.push({
+        g: ad.dip, dec: 1, signed: false, unitSep: "", color: "var(--series-1)",
+        sub: ad.dip.s7 != null ? "7d " + fmt1(ad.dip.s7) + "% · ≥10% target" : "non-REM vs RHR"
+      });
+    }
+    if (ad.entropy) {
+      items.push({
+        g: ad.entropy, dec: 2, signed: false, unitSep: " ", color: "var(--series-3)",
+        sub: ad.entropy.base_med != null
+          ? "7d " + ad.entropy.s7.toFixed(2) + " · 28d " + ad.entropy.base_med.toFixed(2)
+          : "7d " + ad.entropy.s7.toFixed(2) + " bits"
+      });
+    }
+    if (ad.deep_hrv && ad.deep_hrv.series && ad.deep_hrv.series.length) {
+      var dh = ad.deep_hrv;
+      var vs = dh.vs_all_ms != null
+        ? (dh.vs_all_ms >= 0 ? "+" : "−") + Math.abs(dh.vs_all_ms).toFixed(1) + " vs all-night"
+        : "deep-sleep RMSSD";
+      items.push({
+        g: {
+          label: "Deep RMSSD", unit: "ms", latest: dh.latest.v,
+          base_med: dh.base_med, base_sd: dh.base_sd, z: dh.z, flag: "ok",
+          series: dh.series.slice(-30)
+        },
+        dec: 0, signed: false, unitSep: " ", color: "var(--series-4)",
+        sub: "7d " + Math.round(dh.s7) + " ms · " + vs
+      });
+    }
+    var ok = renderSparkRows("fig-auto-depth", items);
+    if (!ok) throw new Error("no autonomic depth signals yet");
+    var tags = [];
+    if (ad.dip && ad.dip.s7 != null) tags.push("dip " + fmt1(ad.dip.s7) + "%");
+    if (ad.entropy && ad.entropy.s7 != null) tags.push("H " + ad.entropy.s7.toFixed(2) + " bits");
+    txt("auto-depth-r", tags.join(" · ") || "30 days");
+  }
+
+  function sleepNadirChart(sleep) {
+    var nad = sleep && sleep.nadir;
+    if (!nad || !nad.series || !nad.series.length) {
+      throw new Error("no nocturnal HR nadir readings");
+    }
+    legend("legend-nadir", [
+      { l: "Early nadir (≤55%)", c: "var(--good)" },
+      { l: "Late nadir (>55%)", c: "var(--warn)" },
+      { l: "Ideal early recovery (15–55%)", c: "var(--rule)" }
+    ]);
+
+    var pts = nad.series.slice(-30);
+    var W = 560, H = 200, L = 40, R = 14, T = 14, B = 24;
+    var pw = W - L - R, ph = H - T - B;
+    var s = svg("fig-nadir", W, H);
+    s.setAttribute("aria-label", "Nocturnal heart rate nadir timing as percent of sleep period");
+    function Y(pct) { return T + ph - pct / 100 * ph; }
+
+    /* Ideal early-nadir recovery band (15% to 55% of sleep period) */
+    s.appendChild(el("rect", {
+      x: L, y: Y(55), width: pw, height: Y(15) - Y(55),
+      fill: "var(--rule)", "fill-opacity": 0.26
+    }));
+    [0, 25, 50, 75, 100].forEach(function (v) {
+      var y = Y(v);
+      s.appendChild(el("line", { x1: L, x2: W - R, y1: y, y2: y, class: "gridline" }));
+      s.appendChild(el("text", { x: L - 6, y: y + 3.5, class: "tick",
+        "text-anchor": "end" }, v + "%"));
+    });
+    s.appendChild(el("line", {
+      x1: L, x2: W - R, y1: Y(55), y2: Y(55),
+      stroke: "var(--muted)", "stroke-width": 1, "stroke-dasharray": "3 4"
+    }));
+
+    var slot = pw / pts.length;
+    pts.forEach(function (p, i) {
+      var cx = L + i * slot + slot / 2;
+      var y = Y(p.nadir_pct);
+      var early = p.nadir_pct <= 55;
+      var col = early ? "var(--good)" : "var(--warn)";
+      s.appendChild(el("line", {
+        x1: cx, x2: cx, y1: T + ph, y2: y,
+        stroke: col, "stroke-width": 1.6, "stroke-opacity": 0.55
+      }));
+      var tip = tk(longDate(p.d) + " · HR nadir") +
+        tv("<b>" + Math.round(p.nadir_pct) + "% into sleep</b>" +
+           (p.nadir_bpm != null ? " · " + fmt1(p.nadir_bpm) + " bpm" : "") +
+           (p.curve ? "<br>Curve: <b>" + p.curve + "</b>" : "") +
+           (p.first_bpm != null && p.second_bpm != null
+             ? "<br>1st half " + fmt1(p.first_bpm) + " → 2nd half " + fmt1(p.second_bpm) + " bpm" : ""));
+      s.appendChild(tipOn(el("circle", { cx: cx, cy: y, r: 4, fill: col }), tip));
+      if ((pts.length - 1 - i) % 5 === 0) {
+        s.appendChild(el("text", { x: cx, y: H - 6, class: "tick",
+          "text-anchor": "middle" }, shortDate(p.d)));
+      }
+    });
+    s.appendChild(el("line", { x1: L, x2: W - R, y1: T + ph, y2: T + ph, class: "baseline" }));
+
+    var rBits = ["7d " + Math.round(nad.nadir_pct_s7) + "%"];
+    if (nad.nadir_bpm_s7 != null) rBits.push(fmt1(nad.nadir_bpm_s7) + " bpm");
+    if (nad.early_share_14d != null) rBits.push(Math.round(nad.early_share_14d) + "% early (14d)");
+    txt("nadir-r", rBits.join(" · "));
   }
 
   function sleepChart(sleep) {
@@ -2921,6 +3145,7 @@
       });
       var tip = tk(longDate(p.d)) + tv("<b>" + fmtHM(p.total) + " asleep</b>" +
         (p.eff != null ? " · " + fmt1(p.eff) + "% eff" : "") +
+        (p.awakenings != null ? " · " + p.awakenings + " wakeups" : "") +
         (p.start_ist && p.end_ist ? "<br>" + p.start_ist + " → " + p.end_ist + " IST" : "") +
         (hasStages ? "<br>Deep " + (p.deep || 0) + "m · REM " + (p.rem || 0) +
                      "m · Light " + (p.light || 0) + "m" : ""));
@@ -2939,8 +3164,11 @@
       stroke: "var(--series-4)" }));
     s.appendChild(el("line", { x1: L, x2: W - R, y1: T + ph, y2: T + ph, class: "baseline" }));
 
-    txt("sleep-r", "7d avg " + fmtHM(sleep.s7_min) +
-        (sleep.midpoint_sd_14d != null ? " · midpoint ±" + Math.round(sleep.midpoint_sd_14d) + "m (14d)" : ""));
+    var sh = ["7d " + fmtHM(sleep.s7_min)];
+    if (sleep.sri && sleep.sri.latest != null) sh.push("SRI " + Math.round(sleep.sri.latest));
+    else if (sleep.midpoint_sd_14d != null) sh.push("mid ±" + Math.round(sleep.midpoint_sd_14d) + "m");
+    if (sleep.awakenings_s7 != null) sh.push(fmt1(sleep.awakenings_s7) + " wake/nt");
+    txt("sleep-r", sh.join(" · "));
   }
 
   function neatVsCutChart(neat, targetRate) {
@@ -2948,7 +3176,31 @@
     var hasSteps = weeks.some(function (w) { return w.steps_avg != null; });
     if (!weeks.length || !hasSteps) throw new Error("no weekly steps data");
 
-    var W = 460, H = 250, L = 44, R = 14, T = 16, MID = 22, B = 24;
+    var roItems = [];
+    if (neat.drift_pct != null) {
+      roItems.push({
+        k: "7d vs 28d",
+        v: (neat.drift_pct >= 0 ? "+" : "−") + Math.abs(neat.drift_pct).toFixed(1) + "%",
+        c: neat.drift_pct <= -10 ? "warn" : neat.drift_pct >= 5 ? "down" : null
+      });
+    }
+    if (neat.active_min_7d) {
+      var am = neat.active_min_7d;
+      roItems.push({ k: "Active/d", v: am.light + "L · " + (am.moderate + am.vigorous) + "MV" });
+      if (am.sedentary_waking != null) {
+        roItems.push({ k: "Sedentary", v: fmtHM(am.sedentary_waking) });
+      }
+    }
+    if (neat.azm_zones_7d) {
+      var az = neat.azm_zones_7d;
+      roItems.push({ k: "AZM/wk", v: az.fat_burn + " Z2 · " + (az.cardio + az.peak) + " CP" });
+    }
+    if (neat.kcal && neat.kcal.s7 != null) {
+      roItems.push({ k: "Exp/d", v: fmt(neat.kcal.s7) + " kcal" });
+    }
+    if (roItems.length) readout("ro-neat", roItems);
+
+    var W = 460, H = 236, L = 44, R = 14, T = 16, MID = 22, B = 24;
     var pw = W - L - R, ph = (H - T - MID - B) / 2;
     var s = svg("fig-neat", W, H);
     s.setAttribute("aria-label", "Weekly weight change aligned above weekly average daily steps");
@@ -2980,7 +3232,8 @@
         fill: fill, "fill-opacity": 0.9 }),
         tk("Week of " + shortDate(w.w)) +
         tv("<b>" + signed(w.weight_rate_kg) + " kg/wk</b>" +
-           (w.steps_avg != null ? "<br>" + fmt(w.steps_avg) + " steps/day" : ""))));
+           (w.steps_avg != null ? "<br>" + fmt(w.steps_avg) + " steps/day" : "") +
+           (w.kcal_avg != null ? " · " + fmt(w.kcal_avg) + " kcal/d" : ""))));
     });
 
     /* bottom: weekly avg steps/day */
@@ -3004,7 +3257,11 @@
           height: Math.max(h, 1.5), rx: 2, fill: "var(--series-3)", "fill-opacity": 0.85 }),
           tk("Week of " + shortDate(w.w)) +
           tv("<b>" + fmt(w.steps_avg) + " steps/day</b>" +
-             (w.azm_sum != null ? "<br>" + w.azm_sum + " AZM" : "") +
+             (w.light_avg != null ? "<br>Active " + w.light_avg + "m L · " + (w.mod_vig_avg || 0) + "m MV" : "") +
+             (w.azm_fat_burn_sum != null
+               ? "<br>AZM " + w.azm_fat_burn_sum + " Z2 · " + (w.azm_cardio_peak_sum || 0) + " C+P"
+               : (w.azm_sum != null ? "<br>" + w.azm_sum + " AZM" : "")) +
+             (w.kcal_avg != null ? "<br>Expenditure " + fmt(w.kcal_avg) + " kcal/d" : "") +
              (w.weight_rate_kg != null ? "<br>Weight " + signed(w.weight_rate_kg) + " kg/wk" : ""))));
       }
       if (i % 3 === 0 || i === weeks.length - 1) {
@@ -3098,6 +3355,105 @@
     txt("load-rec-r", weeklyLoad.length + " weeks · shaded band = ±1 SD");
   }
 
+  function cardioChart(cardio) {
+    if (!cardio) throw new Error("no Fitbit exercise sessions");
+    var st = (cardio.strength && cardio.strength.series) || [];
+    var fn = (cardio.finishers && cardio.finishers.series) || [];
+    if (!st.length && !fn.length) throw new Error("no strength or finisher exercise sessions");
+
+    var ro = [];
+    if (cardio.strength && cardio.strength.mean_hr != null) {
+      ro.push({ k: "Lift mean HR", v: Math.round(cardio.strength.mean_hr) + " bpm" });
+      ro.push({ k: "Lifts (28d)", v: cardio.strength.count_28d });
+    }
+    if (cardio.finishers && cardio.finishers.count_28d != null) {
+      ro.push({ k: "Finishers (28d)", v: cardio.finishers.count_28d });
+      if (cardio.finishers.mean_hr != null) {
+        ro.push({ k: "Finisher HR", v: Math.round(cardio.finishers.mean_hr) + " bpm" });
+      }
+      if (cardio.finishers.mean_km != null) {
+        ro.push({ k: "Avg distance", v: cardio.finishers.mean_km.toFixed(2) + " km" });
+      }
+      if (cardio.finishers.mean_min != null) {
+        ro.push({ k: "Avg duration", v: Math.round(cardio.finishers.mean_min) + " min" });
+      }
+    }
+    readout("ro-cardio", ro);
+    legend("legend-cardio", [
+      { l: "Strength session avg HR (bpm)", c: "var(--series-1)" },
+      { l: "Finisher avg HR (bpm)", c: "var(--series-3)" }
+    ]);
+
+    /* Side-by-side panels (separate scales, zero dual-Y axes) */
+    var both = st.length > 0 && fn.length > 0;
+    var W = 1220, H = 200, T = 18, B = 24, GAP = 56, L = 44, R = 16;
+    var s = svg("fig-cardio", W, H);
+    s.setAttribute("aria-label", "Recent strength session and incline walk finisher heart rate");
+
+    function drawHrBars(rows, x0, pw, title, color, meanHr, isFinisher) {
+      var ph = H - T - B;
+      s.appendChild(el("text", { x: x0, y: T - 5, class: "tick" }, title));
+      var hrs = rows.map(function (r) { return r.avg_hr; }).filter(function (v) { return v != null; });
+      if (!hrs.length) {
+        s.appendChild(el("text", { x: x0 + pw / 2, y: T + ph / 2, class: "tick",
+          "text-anchor": "middle" }, "no HR recorded"));
+        return;
+      }
+      var lo = Math.max(60, Math.floor((Math.min.apply(null, hrs) - 10) / 10) * 10);
+      var hi = Math.ceil((Math.max.apply(null, hrs) + 10) / 10) * 10;
+      if (hi - lo < 20) hi = lo + 20;
+      function Y(v) { return T + ph - (v - lo) / (hi - lo) * ph; }
+
+      [lo, Math.round((lo + hi) / 2), hi].forEach(function (v) {
+        var y = Y(v);
+        s.appendChild(el("line", { x1: x0, x2: x0 + pw, y1: y, y2: y, class: "gridline" }));
+        s.appendChild(el("text", { x: x0 - 6, y: y + 3.5, class: "tick",
+          "text-anchor": "end" }, v));
+      });
+      if (meanHr != null && meanHr >= lo && meanHr <= hi) {
+        s.appendChild(el("line", {
+          x1: x0, x2: x0 + pw, y1: Y(meanHr), y2: Y(meanHr),
+          stroke: "var(--muted)", "stroke-width": 1, "stroke-dasharray": "4 4"
+        }));
+      }
+
+      var slot = pw / rows.length, bw = Math.min(26, Math.max(slot - 4, 4));
+      rows.forEach(function (r, i) {
+        var cx = x0 + i * slot + slot / 2;
+        if (r.avg_hr != null) {
+          var y = Y(r.avg_hr), h = T + ph - y;
+          var tip = tk(longDate(r.d) + (isFinisher ? " · " + (r.type || "Finisher").replace(/_/g, " ") : " · Strength")) +
+            tv("<b>" + Math.round(r.avg_hr) + " bpm avg</b>" +
+               (r.duration_min ? " · " + r.duration_min + " min" : "") +
+               (r.azm != null ? "<br>" + r.azm + " AZM" : "") +
+               (r.kcal != null ? " · " + r.kcal + " kcal" : "") +
+               (r.distance_km != null ? "<br>" + r.distance_km.toFixed(2) + " km" : "") +
+               (r.hr_per_kmh != null ? " · " + fmt1(r.hr_per_kmh) + " bpm/(km/h)" : ""));
+          s.appendChild(tipOn(el("rect", {
+            x: cx - bw / 2, y: y, width: bw, height: Math.max(h, 2), rx: 2,
+            fill: color, "fill-opacity": 0.85
+          }), tip));
+        }
+        if ((rows.length - 1 - i) % Math.max(1, Math.ceil(rows.length / 5)) === 0) {
+          s.appendChild(el("text", { x: cx, y: H - 6, class: "tick",
+            "text-anchor": "middle" }, shortDate(r.d)));
+        }
+      });
+      s.appendChild(el("line", { x1: x0, x2: x0 + pw, y1: T + ph, y2: T + ph, class: "baseline" }));
+    }
+
+    if (both) {
+      var halfW = (W - L - R - GAP) / 2;
+      drawHrBars(st, L, halfW, "Strength sessions · avg HR (bpm)", "var(--series-1)", cardio.strength.mean_hr, false);
+      drawHrBars(fn, L + halfW + GAP, halfW, "Incline walk & finishers · avg HR (bpm)", "var(--series-3)", cardio.finishers.mean_hr, true);
+    } else if (st.length) {
+      drawHrBars(st, L, W - L - R, "Strength sessions · avg HR (bpm)", "var(--series-1)", cardio.strength.mean_hr, false);
+    } else {
+      drawHrBars(fn, L, W - L - R, "Incline walk & finishers · avg HR (bpm)", "var(--series-3)", cardio.finishers.mean_hr, true);
+    }
+    txt("cardio-r", st.length + " lifts · " + fn.length + " finishers (recent)");
+  }
+
   function renderRecovery(D, targetRate) {
     var rec = D.recovery;
     var sec = document.getElementById("band-recovery");
@@ -3110,7 +3466,7 @@
     /* top rail readouts */
     if (rec.hrv) {
       document.getElementById("rail-hrv-wrap").hidden = false;
-      txt("rail-hrv", Math.round(rec.hrv.s7) + " ms");
+      txt("rail-hrv", Math.round(rec.hrv.s7_geo_ms != null ? rec.hrv.s7_geo_ms : rec.hrv.s7) + " ms");
     }
     if (rec.rhr) {
       document.getElementById("rail-rhr-wrap").hidden = false;
@@ -3128,11 +3484,24 @@
     draw("kpi-hrv", function () {
       if (!rec.hrv) throw new Error("no HRV data");
       var h = rec.hrv;
-      var cls = h.baseline_ready ? (h.s7_z <= -0.8 ? "warn" : h.s7_z >= 0.5 ? "good" : null) : null;
-      kpi("kpi-hrv", { k: "HRV (7d avg)", v: Math.round(h.s7), u: "ms", c: cls,
-        n: "last " + Math.round(h.latest.v) + " ms · " +
-           (h.baseline_ready ? "28d band " + Math.round(h.band_low) + "–" + Math.round(h.band_high) + " ms"
-                             : "building 28d baseline") });
+      var q = h.quadrant || "calibrating";
+      var cls = q === "maladaptation" ? "bad"
+        : (q === "overreaching" || q === "acute-load") ? "warn"
+        : q === "adapting" ? "good"
+        : (h.baseline_ready ? (h.s7_z <= -0.8 ? "warn" : h.s7_z >= 0.5 ? "good" : null) : null);
+      var headline = h.s7_geo_ms != null ? h.s7_geo_ms : h.s7;
+      var bits = [];
+      if (h.cv7 != null) bits.push("CV " + fmt1(h.cv7) + "%");
+      if (q && q !== "calibrating") bits.push(q);
+      if (h.swc_low_ms != null && h.swc_high_ms != null) {
+        bits.push("SWC " + Math.round(h.swc_low_ms) + "–" + Math.round(h.swc_high_ms) + " ms");
+      } else if (h.baseline_ready) {
+        bits.push("28d " + Math.round(h.band_low) + "–" + Math.round(h.band_high) + " ms");
+      } else {
+        bits.push("building 28d baseline");
+      }
+      kpi("kpi-hrv", { k: "HRV (7d lnRMSSD)", v: Math.round(headline), u: "ms", c: cls,
+        n: bits.join(" · ") });
     });
     draw("kpi-rhr", function () {
       if (!rec.rhr) throw new Error("no RHR data");
@@ -3149,27 +3518,45 @@
       var sl = rec.sleep;
       var cls = sl.s7_min >= 420 ? "good" : sl.s7_min < 390 ? "warn" : null;
       var parts = [];
+      if (sl.sri && sl.sri.latest != null) parts.push("SRI " + Math.round(sl.sri.latest));
       if (sl.eff_s7 != null) parts.push(fmt1(sl.eff_s7) + "% eff");
-      if (sl.midpoint_sd_14d != null) parts.push("mid ±" + Math.round(sl.midpoint_sd_14d) + "m");
+      if (!parts.length && sl.midpoint_sd_14d != null) parts.push("mid ±" + Math.round(sl.midpoint_sd_14d) + "m");
       kpi("kpi-sleep", { k: "Sleep (7d avg)", v: fmtHM(sl.s7_min), c: cls,
         n: parts.length ? parts.join(" · ") : "last " + fmtHM(sl.latest.total) });
     });
     draw("kpi-steps", function () {
       var st = rec.neat && rec.neat.steps;
       if (!st) throw new Error("no steps data");
-      var cls = st.s7 >= 9000 ? "good" : st.s7 < 6500 ? "warn" : null;
-      var bits = ["28d " + fmt(st.avg28)];
-      if (rec.neat.azm_7d != null) bits.push(rec.neat.azm_7d + " AZM/wk");
-      if (rec.neat.vo2_max) bits.push("VO2 " + fmt1(rec.neat.vo2_max.latest));
+      var drift = rec.neat.drift_pct;
+      var cls = (drift != null && drift <= -10) || st.s7 < 6500 ? "warn"
+        : st.s7 >= 9000 ? "good" : null;
+      var bits = [];
+      if (drift != null) {
+        bits.push((drift >= 0 ? "+" : "−") + Math.abs(drift).toFixed(1) + "% vs 28d");
+      } else {
+        bits.push("28d " + fmt(st.avg28));
+      }
+      if (rec.neat.azm_zones_7d) {
+        var az = rec.neat.azm_zones_7d;
+        bits.push(az.fat_burn + " Z2 · " + (az.cardio + az.peak) + " C+P");
+      } else if (rec.neat.azm_7d != null) {
+        bits.push(rec.neat.azm_7d + " AZM/wk");
+      }
+      if (rec.neat.kcal && rec.neat.kcal.s7 != null) {
+        bits.push(fmt(rec.neat.kcal.s7) + " kcal/d");
+      }
       kpi("kpi-steps", { k: "Steps (7d avg)", v: fmt(st.s7), c: cls,
         n: bits.join(" · ") });
     });
 
     draw("fig-autonomic", function () { autonomicChart(rec); });
     draw("fig-guardrails", function () { guardrailRows(rec); });
+    draw("fig-auto-depth", function () { autonomicDepthRows(rec); });
+    draw("fig-nadir", function () { sleepNadirChart(rec.sleep); });
     draw("fig-sleep", function () { sleepChart(rec.sleep); });
     draw("fig-neat", function () { neatVsCutChart(rec.neat, targetRate); });
     draw("fig-load-rec", function () { loadVsAutonomicChart(rec.weekly_load); });
+    draw("fig-cardio", function () { cardioChart(rec.cardio); });
   }
 
   /* ---------------------------------------------------------- crypto & wiring */

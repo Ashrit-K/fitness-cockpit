@@ -13,7 +13,7 @@ Each pipeline stage reads JSON files and writes JSON files so stages run indepen
 | File | Role |
 | --- | --- |
 | `fetch.py` | Liftosaur MCP JSON-RPC (Bearer `LIFTOSAUR_TOKEN`) → `weights.json`, `measurements.json`, `history.json`, `custom_exercises.json` |
-| `fetch_fitbit.py` | Google Health API v4 (`health.googleapis.com/v4`, OAuth 2.0 refresh token) incremental sync (120d initial backfill, 7d recheck) → `fitbit.json` (gitignored; persisted across CI runs as `fitbit.enc`) |
+| `fetch_fitbit.py` | Google Health API v4 (`health.googleapis.com/v4`, OAuth 2.0 refresh token) incremental sync (`SCHEMA_VERSION = 2`: 120d initial/upgrade backfill, 7d recheck, 30-night sleep HR nadir, exercises) → `fitbit.json` (gitignored; persisted across CI runs as `fitbit.enc`) |
 | `scripts/auth_google_health.py` | One-time local PKCE loopback OAuth bootstrap (`http://127.0.0.1:8765/callback`) → `.google_health_tokens.json` (`0600`, gitignored) |
 | `muscle_map.py`, `data/exercises.ts` | Vendored Liftosaur exercise DB → `muscle_map.json` (static, non-personal) |
 | `groups.py`, `landmarks.py`, `patterns.py`, `body_map.py`, `lifto_parse.py` | Muscle taxonomy (10 broad groups → 6 areas), RP MEV/MAV/MRV landmarks, movement-pattern grouping, anatomy SVG mapping, Liftohistory parser, 15-min re-weigh collapsing |
@@ -41,11 +41,21 @@ Each pipeline stage reads JSON files and writes JSON files so stages run indepen
   - Headline weight is a 7-day Gaussian-smoothed estimate against `GOAL_KG = 64.0`; re-weighs within 15 minutes replace rather than average.
   - Tape readings carry a `±0.25 in` noise floor propagated through all shape ratios (`da/b + a·db/b²`); moves inside the noise band are reported `flat`, never as progress. Do not invent targets lacking evidence (`shoulder_chest`, `shoulder_hip` stay targetless).
   - Recovery/autonomic metrics compare against a **strictly-prior 28-day personal baseline** (today excluded from its own baseline). Never add black-box 0–100 readiness scores.
+  - **Six Fitbit Air sports-science measures in `report.py` / `index.html`:**
+    1. **Plews / Buchheit / Altini HRV:** `lnRMSSD` 7-day rolling mean (`s7_geo_ms`) against 28-day Smallest Worthwhile Change (`SWC = ±0.5 SD`), paired with 7-day `lnRMSSD_CV` (`cv7`) and 4-state quadrant (`adapting`, `acute-load`, `overreaching`, `maladaptation`).
+    2. **Autonomic depth:** Nocturnal non-REM HR dip % (`(rhr - non_rem_hr) / rhr`), HRV Shannon entropy (`hrv_entropy`, downward-only guardrail), and deep-sleep RMSSD (`hrv_deep_ms` + delta vs. all-night).
+    3. **True Sleep Regularity Index (SRI, 0–100) + awakenings:** Phillips/Windred 5-minute epoch 14-day state-matching probability computed in a noon-to-noon (`+720 min`) frame from merged `sleep_asleep_spans` (requiring `≥5` consecutive pairs), plus 7-day short awakenings.
+    4. **Nocturnal HR nadir & curve shape:** 30-minute sleep HR rollups (`POST /heart-rate/dataPoints:rollUp`) over the last 30 nights measuring nadir timing (`%` into sleep period; ideal early recovery `15–55%`), nadir bpm, and curve shape (`hammock`, `downward`, `flat`, `upward`).
+    5. **NEAT compensation & expenditure:** 7d vs. 28d steps drift % (warn `<= -10%`), zone-split AZM (`fat_burn` Z2 vs. `cardio`/`peak`), daily `active-minutes` (`light`/`moderate`/`vigorous` + waking sedentary minutes), and 7d vs. 28d total kcal expenditure.
+    6. **Session cardio & incline finishers:** Deduplicated `STRENGTH_TRAINING` (preferring Fitbit HR records over Apple Health/Liftosaur imports) and `INCLINE_WALK`/cardio finishers (with `hr_per_kmh` aerobic efficiency), rendered in a dedicated side-by-side HR panel and merged into Liftosaur `recent` session tooltips (`session_hr`, `session_azm`, `finisher_hr`, `finisher_km`).
 - **Google Health API v4 (`health.googleapis.com/v4`) quirks:**
   - `GET /dataPoints?filter=` accepts **only closed-open `>=` and `<`** (never `<=`), uses snake_case field prefixes (`daily_heart_rate_variability.date`), and requires the `sleep.` prefix on sleep filters (`sleep.interval.end_time`).
   - `POST /dataPoints:dailyRollUp` requires nested `CivilDateTime` objects (`{"date": {"year": Y, "month": M, "day": D}, "time": {"hours": 0}}`) for `range.start`/`range.end`, and returns `civilStartTime` in the same nested `{date, time}` shape.
-  - Rollup date-span caps: **14 days** max per request for `active-zone-minutes` and `total-calories`; **90 days** for `steps`.
-  - Live response fields: `steps.countSum`, `activeZoneMinutes.{sumInFatBurnHeartZone, sumInCardioHeartZone, sumInPeakHeartZone}`, `totalCalories.kcalSum`. `daily-vo2-max` is a `GET /dataPoints` type (not rollup). `daily-cardio-load` and `daily-readiness` return HTTP 400 (not exposed on v4).
+  - Rollup date-span caps: **14 days** max per request for `active-zone-minutes`, `total-calories`, and `active-minutes`; **90 days** for `steps`.
+  - Intraday HR nadir uses `POST /heart-rate/dataPoints:rollUp` with `range: {startTime, endTime}` and `windowSize: "1800s"` (1 fast request per night).
+  - Exercises use unfiltered newest-first `GET /exercise/dataPoints?pageSize=100` with early stop once oldest `startTime < start_date - 1d` (server rejects `exercise.interval.*` filters). Deduplicate overlapping same-type sessions within 15 min, preferring records with `avg_hr` and `dataSource.platform == "FITBIT"`.
+  - Live response fields: `steps.countSum`, `activeZoneMinutes.{sumInFatBurnHeartZone, sumInCardioHeartZone, sumInPeakHeartZone}`, `activeMinutes.activeMinutesRollupByActivityLevel`, `totalCalories.kcalSum`, `dailyHeartRateVariability.{entropy, nonRemHeartRateBeatsPerMinute, deepSleepRootMeanSquareOfSuccessiveDifferencesMilliseconds}`, `sleep.{stages, shortAwakenings}`. `daily-vo2-max` is a `GET /dataPoints` type (not rollup). `daily-cardio-load` and `daily-readiness` return HTTP 400 (not exposed on v4).
+  - `SCHEMA_VERSION = 2` in `fetch_fitbit.py`: when an older `fitbit.json` cache lacks `schema_version >= 2`, `fetch_fitbit.py` automatically runs one full 120d backfill on CI and persists `"schema_version": 2` so subsequent runs stay fast incremental syncs.
   - Preserve explicit `"0"` values as `0`; omit keys on unworn days where the API omits the metric sub-object.
   - OAuth consent screen must remain **In Production** (personal unverified) with Authorized domain `ashrit-k.github.io`; apps left in **Testing** expire refresh tokens every 7 days.
 

@@ -28,11 +28,14 @@ IST_TZ = timezone(IST)
 
 DEFAULT_BACKFILL_DAYS = 120
 RECHECK_DAYS = 7
+NADIR_BACKFILL_DAYS = 30
+SCHEMA_VERSION = 2
 
 ROLLUP_CHUNKS = {
     "steps": 90,
     "active-zone-minutes": 14,
     "total-calories": 14,
+    "active-minutes": 14,
 }
 
 
@@ -120,6 +123,9 @@ def parse_hrv(points: list[dict]) -> dict[str, dict]:
         nrem = _to_int(block.get("nonRemHeartRateBeatsPerMinute"))
         if nrem is not None:
             rec["non_rem_hr_bpm"] = nrem
+        ent = _to_float(block.get("entropy"), 3)
+        if ent is not None:
+            rec["hrv_entropy"] = ent
         if rec:
             out.setdefault(day, {}).update(rec)
     return out
@@ -152,6 +158,9 @@ def parse_temp(points: list[dict]) -> dict[str, dict]:
             rec["skin_temp_base_c"] = base
         if nightly is not None and base is not None:
             rec["skin_temp_delta_c"] = round(nightly - base, 3)
+        sd30 = _to_float(block.get("relativeNightlyStddev30dCelsius"), 3)
+        if sd30 is not None:
+            rec["skin_temp_sd30_c"] = sd30
         if rec:
             out.setdefault(day, {}).update(rec)
     return out
@@ -252,6 +261,35 @@ def parse_sleep(points: list[dict]) -> dict[str, dict]:
         wake_midnight = datetime(wake_day.year, wake_day.month, wake_day.day, tzinfo=IST_TZ)
         rec["sleep_mid_min"] = int(round((mid_ist - wake_midnight).total_seconds() / 60.0))
 
+        short_aw = block.get("shortAwakenings")
+        if isinstance(short_aw, list):
+            rec["sleep_awakenings"] = len(short_aw)
+
+        # Compact merged asleep intervals (DEEP/LIGHT/REM) relative to wake-day 00:00 IST
+        raw_spans = []
+        for st in block.get("stages") or []:
+            if str(st.get("type", "")).upper() not in ("DEEP", "LIGHT", "REM"):
+                continue
+            s_dt = _parse_iso(st.get("startTime"))
+            e_dt = _parse_iso(st.get("endTime"))
+            if not s_dt or not e_dt or e_dt <= s_dt:
+                continue
+            s_rel = int(round((s_dt.astimezone(IST_TZ) - wake_midnight).total_seconds() / 60.0))
+            e_rel = int(round((e_dt.astimezone(IST_TZ) - wake_midnight).total_seconds() / 60.0))
+            if e_rel > s_rel:
+                raw_spans.append((s_rel, e_rel))
+        if raw_spans:
+            raw_spans.sort()
+            merged_spans = [list(raw_spans[0])]
+            for s_rel, e_rel in raw_spans[1:]:
+                if s_rel <= merged_spans[-1][1]:
+                    merged_spans[-1][1] = max(merged_spans[-1][1], e_rel)
+                else:
+                    merged_spans.append([s_rel, e_rel])
+            rec["sleep_asleep_spans"] = merged_spans
+
+        rec["_sleep_window"] = (interval.get("startTime"), interval.get("endTime"))
+
         meta = block.get("metadata") or {}
         is_main = 1 if (meta.get("main") is True or meta.get("mainSleep") is True) else 0
         candidates.setdefault(wake_iso, []).append((is_main, sleep_min, rec))
@@ -260,6 +298,151 @@ def parse_sleep(points: list[dict]) -> dict[str, dict]:
     for day, items in candidates.items():
         items.sort(key=lambda t: (t[0], t[1]), reverse=True)
         out[day] = items[0][2]
+    return out
+
+
+def parse_sleep_hr_curve(rollup_points: list[dict], start_iso: str, end_iso: str) -> dict:
+    """Summarize 30-min sleep HR rollup buckets into nadir timing and curve shape."""
+    start_dt = _parse_iso(start_iso)
+    end_dt = _parse_iso(end_iso)
+    if not start_dt or not end_dt or end_dt <= start_dt:
+        return {}
+    total_s = (end_dt - start_dt).total_seconds()
+
+    buckets = []
+    for pt in rollup_points or []:
+        hr = pt.get("heartRate") or {}
+        avg = _to_float(hr.get("beatsPerMinuteAvg"))
+        if avg is None:
+            continue
+        b_start = _parse_iso(pt.get("startTime"))
+        b_end = _parse_iso(pt.get("endTime"))
+        if not b_start or not b_end or b_end <= b_start:
+            continue
+        b_mid = b_start + (b_end - b_start) / 2
+        frac = max(0.0, min(1.0, (b_mid - start_dt).total_seconds() / total_s))
+        b_min = _to_int(hr.get("beatsPerMinuteMin"))
+        buckets.append((b_start, frac, avg, b_min))
+
+    if len(buckets) < 3:
+        return {}
+    buckets.sort(key=lambda x: x[0])
+
+    nadir = min(buckets, key=lambda x: x[2])
+    nadir_pct = round(100.0 * nadir[1], 1)
+    nadir_bpm = round(nadir[2], 1)
+
+    first_vals = [b[2] for b in buckets if b[1] < 0.5]
+    second_vals = [b[2] for b in buckets if b[1] >= 0.5]
+    first_bpm = round(sum(first_vals) / len(first_vals), 1) if first_vals else nadir_bpm
+    second_bpm = round(sum(second_vals) / len(second_vals), 1) if second_vals else nadir_bpm
+
+    end_rise = buckets[-1][2] - nadir[2]
+    half_diff = second_bpm - first_bpm
+    if 25.0 <= nadir_pct <= 65.0 and end_rise >= 2.0:
+        curve = "hammock"
+    elif half_diff <= -2.0 and nadir_pct > 55.0:
+        curve = "downward"
+    elif half_diff >= 2.0 and nadir_pct < 45.0:
+        curve = "upward"
+    else:
+        curve = "flat"
+
+    out = {
+        "sleep_hr_nadir_bpm": nadir_bpm,
+        "sleep_hr_nadir_pct": nadir_pct,
+        "sleep_hr_first_half_bpm": first_bpm,
+        "sleep_hr_second_half_bpm": second_bpm,
+        "sleep_hr_curve": curve,
+    }
+    mins = [b[3] for b in buckets if b[3] is not None]
+    if mins:
+        out["sleep_hr_min_bpm"] = min(mins)
+    return out
+
+
+def _parse_seconds_min(val) -> int | None:
+    if val is None:
+        return None
+    s = str(val).strip()
+    if s.endswith("s"):
+        s = s[:-1]
+    secs = _to_float(s)
+    return int(round(secs / 60.0)) if secs is not None else None
+
+
+def parse_exercises(points: list[dict]) -> dict[str, dict]:
+    """Parse Google Health v4 `exercise` sessions, deduplicating overlapping same-type imports."""
+    by_day: dict[str, list[dict]] = {}
+    for pt in points or []:
+        ex = pt.get("exercise") or {}
+        iv = ex.get("interval") or {}
+        s_dt = _parse_iso(iv.get("startTime"))
+        e_dt = _parse_iso(iv.get("endTime"))
+        if not s_dt or not e_dt or e_dt <= s_dt:
+            continue
+        s_ist = s_dt.astimezone(IST_TZ)
+        e_ist = e_dt.astimezone(IST_TZ)
+        day = s_ist.date().isoformat()
+        ex_type = str(ex.get("exerciseType") or "UNKNOWN").upper()
+        ms = ex.get("metricsSummary") or {}
+        ds = pt.get("dataSource") or {}
+        dur_min = int(round((e_dt - s_dt).total_seconds() / 60.0))
+        if dur_min <= 0:
+            continue
+
+        item = {
+            "type": ex_type,
+            "start_ist": s_ist.strftime("%H:%M"),
+            "end_ist": e_ist.strftime("%H:%M"),
+            "duration_min": dur_min,
+            "_s": s_dt.timestamp(),
+            "_e": e_dt.timestamp(),
+            "_fitbit": 1 if str(ds.get("platform", "")).upper() == "FITBIT" else 0,
+        }
+        avg_hr = _to_int(ms.get("averageHeartRateBeatsPerMinute"))
+        if avg_hr is not None:
+            item["avg_hr"] = avg_hr
+        azm = _to_int(ms.get("activeZoneMinutes"))
+        if azm is not None:
+            item["azm"] = azm
+        kcal = _to_int(ms.get("caloriesKcal"))
+        if kcal is not None:
+            item["kcal"] = kcal
+        dist_mm = _to_float(ms.get("distanceMillimeters"))
+        if dist_mm is not None and dist_mm > 0:
+            item["distance_km"] = round(dist_mm / 1_000_000.0, 2)
+        steps = _to_int(ms.get("steps"))
+        if steps is not None:
+            item["steps"] = steps
+        zones = ms.get("heartRateZoneDurations") or {}
+        for zk, dest in (
+            ("moderateTime", "zone_mod_min"),
+            ("vigorousTime", "zone_vig_min"),
+            ("peakTime", "zone_peak_min"),
+        ):
+            zm = _parse_seconds_min(zones.get(zk))
+            if zm is not None:
+                item[dest] = zm
+        by_day.setdefault(day, []).append(item)
+
+    out = {}
+    for day, items in by_day.items():
+        # Prefer records with HR, then platform==FITBIT, then longer duration.
+        items.sort(key=lambda x: (1 if "avg_hr" in x else 0, x["_fitbit"], x["duration_min"]), reverse=True)
+        kept = []
+        for cand in items:
+            dup = False
+            for k in kept:
+                if k["type"] == cand["type"] and cand["_s"] <= k["_e"] + 900 and k["_s"] <= cand["_e"] + 900:
+                    dup = True
+                    break
+            if not dup:
+                kept.append(cand)
+        kept.sort(key=lambda x: x["_s"])
+        clean = [{k: v for k, v in x.items() if not k.startswith("_")} for x in kept]
+        if clean:
+            out[day] = {"exercises": clean}
     return out
 
 
@@ -283,19 +466,43 @@ def parse_rollup(points: list[dict], data_type: str) -> dict[str, dict]:
         elif data_type == "active-zone-minutes":
             blk = pt.get("activeZoneMinutes")
             if isinstance(blk, dict):
-                zone_keys = (
-                    "sumInFatBurnHeartZone",
-                    "sumInCardioHeartZone",
-                    "sumInPeakHeartZone",
+                zone_map = (
+                    ("sumInFatBurnHeartZone", "azm_fat_burn"),
+                    ("sumInCardioHeartZone", "azm_cardio"),
+                    ("sumInPeakHeartZone", "azm_peak"),
                 )
-                zone_vals = [_to_int(blk.get(k)) for k in zone_keys if k in blk]
-                zone_vals = [v for v in zone_vals if v is not None]
+                zone_vals = []
+                rec = {}
+                for src_k, dst_k in zone_map:
+                    if src_k in blk:
+                        v = _to_int(blk.get(src_k))
+                        if v is not None:
+                            rec[dst_k] = v
+                            zone_vals.append(v)
                 if zone_vals:
-                    out.setdefault(day, {})["azm"] = sum(zone_vals)
+                    rec["azm"] = sum(zone_vals)
+                    out.setdefault(day, {}).update(rec)
                 elif "minutesSum" in blk:
                     val = _to_int(blk.get("minutesSum"))
                     if val is not None:
                         out.setdefault(day, {})["azm"] = val
+        elif data_type == "active-minutes":
+            blk = pt.get("activeMinutes")
+            if isinstance(blk, dict):
+                level_map = {
+                    "LIGHT": "active_light_min",
+                    "MODERATE": "active_mod_min",
+                    "VIGOROUS": "active_vig_min",
+                }
+                rec = {}
+                for item in blk.get("activeMinutesRollupByActivityLevel") or []:
+                    lvl = str(item.get("activityLevel", "")).upper()
+                    if lvl in level_map:
+                        v = _to_int(item.get("activeMinutesSum"))
+                        if v is not None:
+                            rec[level_map[lvl]] = v
+                if rec:
+                    out.setdefault(day, {}).update(rec)
         elif data_type == "total-calories":
             blk = pt.get("totalCalories")
             if isinstance(blk, dict):
@@ -458,8 +665,17 @@ def _load_existing(path: Path) -> list[dict]:
     return data.get("days") or []
 
 
+def _load_schema_version(path: Path) -> int:
+    if not path.exists():
+        return 0
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    return int(data.get("schema_version") or 1)
+
+
 def _save_atomic(path: Path, days: list[dict]):
     payload = {
+        "schema_version": SCHEMA_VERSION,
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "source": "google-health-v4",
         "day_count": len(days),
@@ -474,8 +690,54 @@ def _save_atomic(path: Path, days: list[dict]):
     tmp.replace(path)
 
 
-def fetch_all(access_token: str, start_date: date, end_date: date) -> dict[str, dict]:
+def fetch_sleep_hr_nadir(access_token: str, start_iso: str, end_iso: str) -> dict:
+    body = {
+        "range": {"startTime": start_iso, "endTime": end_iso},
+        "windowSize": "1800s",
+        "pageSize": 50,
+    }
+    url = f"{BASE_URL}/heart-rate/dataPoints:rollUp"
+    resp = _http_json(url, access_token, payload=body)
+    return parse_sleep_hr_curve(resp.get("rollupDataPoints") or [], start_iso, end_iso)
+
+
+def fetch_exercises(access_token: str, start_date: date, end_date: date, max_pages: int = 15) -> list[dict]:
+    """Page newest-first `/exercise/dataPoints` (no filter) stopping before `start_date - 1d`."""
+    cutoff = start_date - timedelta(days=1)
+    points = []
+    page_token = None
+    for _ in range(max_pages):
+        params = {"pageSize": "100"}
+        if page_token:
+            params["pageToken"] = page_token
+        url = f"{BASE_URL}/exercise/dataPoints?{urllib.parse.urlencode(params)}"
+        resp = _http_json(url, access_token)
+        batch = resp.get("dataPoints") or []
+        if not batch:
+            break
+        points.extend(batch)
+        # Check oldest startTime on this page for early stop
+        oldest = None
+        for pt in batch:
+            s_dt = _parse_iso(((pt.get("exercise") or {}).get("interval") or {}).get("startTime"))
+            if s_dt:
+                d_ist = s_dt.astimezone(IST_TZ).date()
+                if oldest is None or d_ist < oldest:
+                    oldest = d_ist
+        page_token = resp.get("nextPageToken")
+        if not page_token or (oldest is not None and oldest < cutoff):
+            break
+    return points
+
+
+def fetch_all(
+    access_token: str,
+    start_date: date,
+    end_date: date,
+    existing_by_date: dict[str, dict] | None = None,
+) -> dict[str, dict]:
     merged: dict[str, dict] = {}
+    existing_by_date = existing_by_date or {}
 
     def _absorb(parsed: dict[str, dict]):
         for d, fields in parsed.items():
@@ -500,14 +762,41 @@ def fetch_all(access_token: str, start_date: date, end_date: date) -> dict[str, 
             else:
                 raise
 
+    sleep_windows: dict[str, tuple[str, str]] = {}
     try:
         sleep_pts = fetch_data_points(access_token, "sleep", _sleep_filter(start_date, end_date))
-        _absorb(parse_sleep(sleep_pts))
+        parsed_sleep = parse_sleep(sleep_pts)
+        for d, rec in parsed_sleep.items():
+            win = rec.pop("_sleep_window", None)
+            if win and win[0] and win[1]:
+                sleep_windows[d] = win
+        _absorb(parsed_sleep)
     except urllib.error.HTTPError as exc:
         if exc.code in (403, 404):
             print(f"warning: skipping sleep (HTTP {exc.code})", file=sys.stderr)
         else:
             raise
+
+    # Fetch 30-min nocturnal HR rollups for recent nights missing nadir or inside recheck window
+    nadir_cutoff = max(start_date, end_date - timedelta(days=NADIR_BACKFILL_DAYS - 1))
+    recheck_cutoff = end_date - timedelta(days=RECHECK_DAYS)
+    for d in sorted(sleep_windows):
+        d_obj = date.fromisoformat(d)
+        if d_obj < nadir_cutoff or d_obj > end_date:
+            continue
+        prev = existing_by_date.get(d) or {}
+        if prev.get("sleep_hr_nadir_pct") is not None and d_obj < recheck_cutoff:
+            continue
+        s_iso, e_iso = sleep_windows[d]
+        try:
+            curve = fetch_sleep_hr_nadir(access_token, s_iso, e_iso)
+            if curve:
+                merged.setdefault(d, {}).update(curve)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (400, 403, 404):
+                print(f"warning: skipping sleep HR nadir for {d} (HTTP {exc.code})", file=sys.stderr)
+            else:
+                raise
 
     for dtype, chunk_days in ROLLUP_CHUNKS.items():
         try:
@@ -518,6 +807,15 @@ def fetch_all(access_token: str, start_date: date, end_date: date) -> dict[str, 
                 print(f"warning: skipping {dtype} (HTTP {exc.code})", file=sys.stderr)
             else:
                 raise
+
+    try:
+        ex_pts = fetch_exercises(access_token, start_date, end_date)
+        _absorb(parse_exercises(ex_pts))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 404):
+            print(f"warning: skipping exercise (HTTP {exc.code})", file=sys.stderr)
+        else:
+            raise
 
     return merged
 
@@ -545,12 +843,16 @@ def main(argv=None):
 
     out_path = Path(args.out)
     existing = [] if args.full else _load_existing(out_path)
+    needs_upgrade = bool(existing) and not args.full and not args.start and _load_schema_version(out_path) < SCHEMA_VERSION
     today_ist = datetime.now(IST_TZ).date()
     end_date = args.end or today_ist
     default_start = end_date - timedelta(days=max(1, args.days) - 1)
 
     if args.start:
         start_date = args.start
+    elif needs_upgrade:
+        print(f"upgrading Fitbit cache schema -> v{SCHEMA_VERSION}; running full {args.days}d backfill")
+        start_date = default_start
     elif existing:
         last_saved = date.fromisoformat(existing[-1]["d"])
         start_date = max(last_saved - timedelta(days=RECHECK_DAYS), default_start)
@@ -558,7 +860,8 @@ def main(argv=None):
         start_date = default_start
 
     access_token = refresh_access_token(*creds)
-    incoming = fetch_all(access_token, start_date, end_date)
+    existing_by_date = {r["d"]: r for r in existing if r.get("d")}
+    incoming = fetch_all(access_token, start_date, end_date, existing_by_date=existing_by_date)
     merged = merge_days(existing, incoming)
     _save_atomic(out_path, merged)
     print(f"fetched Fitbit Air ({start_date} -> {end_date}): {len(incoming)} days updated, {len(merged)} total in {out_path.name}")
