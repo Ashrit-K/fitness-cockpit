@@ -384,7 +384,7 @@
 
   /* ---------- Bevel Recovery Briefing & Health Monitor ---------- */
   .verdict-banner {
-    display: flex; align-items: flex-start; gap: 14px;
+    display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap;
     padding: 16px 18px; border-radius: 14px;
     background: color-mix(in oklab, var(--good) 12%, var(--surface));
     border: 1px solid color-mix(in oklab, var(--good) 45%, var(--edge));
@@ -408,47 +408,98 @@
   .verdict-banner[data-level="easy"] .verdict-dot { background: var(--warn); box-shadow: 0 0 0 4px color-mix(in oklab, var(--warn) 24%, transparent); }
   .verdict-banner[data-level="recover"] .verdict-dot { background: var(--bad); box-shadow: 0 0 0 4px color-mix(in oklab, var(--bad) 24%, transparent); }
   .verdict-banner[data-level="steady"] .verdict-dot, .verdict-banner[data-level="calibrating"] .verdict-dot { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 24%, transparent); }
+  .verdict-main { flex: 1 1 260px; min-width: 0; }
   .verdict-banner h2 { margin: 0 0 4px; font-size: 16px; font-weight: 700; color: var(--ink); }
   .verdict-banner p { margin: 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.45; }
+  .verdict-score {
+    display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px;
+    padding: 8px 12px; border-radius: 10px; flex: none; cursor: default;
+    background: color-mix(in oklab, var(--surface) 72%, transparent);
+    border: 1px solid color-mix(in oklab, var(--good) 45%, var(--edge));
+  }
+  .verdict-score[data-tier="watch"] { border-color: color-mix(in oklab, var(--warn) 55%, var(--edge)); }
+  .verdict-score[data-tier="strained"] { border-color: color-mix(in oklab, var(--bad) 60%, var(--edge)); }
+  .verdict-score b { font-family: var(--mono); font-size: 18px; font-weight: 750; color: var(--ink); line-height: 1.1; }
+  .verdict-score span { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--good); font-weight: 600; }
+  .verdict-score[data-tier="watch"] span { color: var(--warn); }
+  .verdict-score[data-tier="strained"] span { color: var(--bad); }
+  @media (max-width: 540px) {
+    .verdict-score { flex-direction: row; align-items: baseline; gap: 8px; padding: 6px 10px; }
+    .verdict-score b { font-size: 15px; }
+  }
+
+  .hm-head-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex-wrap: wrap; margin-bottom: 10px;
+  }
+  .hm-head-row .card-h { margin: 0; flex: 1 1 auto; }
+  .hm-legend {
+    display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
+    font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+    margin: -4px 0 12px;
+  }
+  .hm-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .hm-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
   .hm-list { display: flex; flex-direction: column; gap: 10px; }
   .hm-row {
-    display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(130px, 1.3fr) auto;
+    display: grid; grid-template-columns: minmax(175px, 1.15fr) minmax(150px, 1.35fr) auto;
     gap: 10px 14px; align-items: center;
     padding: 12px 14px; background: var(--raised);
     border: 1px solid var(--edge); border-radius: 10px;
   }
-  @container (max-width: 540px) {
+  @container (max-width: 580px) {
     .hm-row { grid-template-columns: 1fr auto; gap: 6px 10px; }
     .hm-track-wrap { grid-column: 1 / -1; order: 3; }
   }
   .hm-info { min-width: 0; }
   .hm-name { font-size: 13.5px; font-weight: 650; color: var(--ink); }
-  .hm-hint { font-size: 11.5px; color: var(--muted); }
-  .hm-track-wrap { display: flex; flex-direction: column; gap: 4px; }
+  .hm-hint { font-size: 11.5px; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
+  .hm-track-wrap { display: flex; flex-direction: column; gap: 5px; }
   .hm-track {
     position: relative; height: 10px; border-radius: 999px; background: var(--grid);
     overflow: visible;
   }
   .hm-zone {
-    position: absolute; top: 0; bottom: 0; border-radius: 999px;
-    background: color-mix(in oklab, var(--good) 32%, transparent);
-    border: 1px solid color-mix(in oklab, var(--good) 65%, transparent);
+    position: absolute; top: 0; bottom: 0; left: 40%; width: 20%; border-radius: 4px;
+    background: color-mix(in oklab, var(--ink) 11%, transparent);
+    border-inline: 1px dashed color-mix(in oklab, var(--muted) 42%, transparent);
   }
+  .hm-zero {
+    position: absolute; top: -3px; bottom: -3px; left: 50%; width: 1.5px;
+    transform: translateX(-50%); background: var(--rule); z-index: 1;
+  }
+  .hm-tick {
+    position: absolute; top: -1px; bottom: -1px; width: 1px;
+    background: color-mix(in oklab, var(--muted) 40%, transparent); z-index: 1;
+  }
+  .hm-tick.great { background: color-mix(in oklab, var(--good) 65%, transparent); }
+  .hm-bar {
+    position: absolute; top: 1px; bottom: 1px; border-radius: 999px;
+    background: var(--good); opacity: 0.72; z-index: 2;
+  }
+  .hm-bar.normal { background: var(--accent); opacity: 0.65; }
+  .hm-bar.warn   { background: var(--warn); opacity: 0.78; }
+  .hm-bar.bad    { background: var(--bad); opacity: 0.85; }
   .hm-pin {
     position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%;
-    transform: translate(-50%, -50%); background: var(--good);
-    border: 2.5px solid var(--surface); box-shadow: 0 0 0 2px color-mix(in oklab, var(--good) 35%, transparent);
+    transform: translate(-50%, -50%); background: var(--good); z-index: 3;
+    border: 2.5px solid var(--surface); box-shadow: 0 0 0 2px color-mix(in oklab, var(--good) 38%, transparent);
   }
-  .hm-pin.warn { background: var(--warn); box-shadow: 0 0 0 2px color-mix(in oklab, var(--warn) 35%, transparent); }
-  .hm-pin.bad  { background: var(--bad);  box-shadow: 0 0 0 2px color-mix(in oklab, var(--bad) 35%, transparent); }
-  .hm-pin.info { background: var(--accent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 35%, transparent); }
+  .hm-pin.normal { background: var(--accent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 36%, transparent); }
+  .hm-pin.warn   { background: var(--warn); box-shadow: 0 0 0 2px color-mix(in oklab, var(--warn) 38%, transparent); }
+  .hm-pin.bad    { background: var(--bad);  box-shadow: 0 0 0 2px color-mix(in oklab, var(--bad) 42%, transparent); }
   .hm-scale {
-    display: flex; justify-content: space-between;
-    font-family: var(--mono); font-size: 10px; color: var(--muted);
+    position: relative; height: 14px;
+    font-family: var(--mono); font-size: 9.5px; color: var(--muted);
   }
+  .hm-scale span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+  .hm-scale span.s-great { color: var(--good); }
   .hm-right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
   .hm-val { font-family: var(--mono); font-size: 16px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+  .hm-val.good { color: var(--good); }
+  .hm-val.warn { color: var(--warn); }
+  .hm-val.bad  { color: var(--bad); }
 
   .guard-strip {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px;
@@ -463,6 +514,7 @@
   .guard-pill.bad  { border-color: color-mix(in oklab, var(--bad) 65%, var(--edge)); }
   .guard-pill span { font-size: 12px; color: var(--ink-2); }
   .guard-pill b { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+  .guard-pill .g-z { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: 6px; }
 
   /* ---------- Segmented controls (Bevel metric/window picker) ---------- */
   .seg-bar {
@@ -843,8 +895,15 @@
           <div id="v1-verdict"></div>
 
           <article class="card">
-            <p class="card-h">Health Monitor <span class="r" id="hm-r">Personal 28d ranges</span></p>
-            <p class="chart-cap">Each pin shows where your 7-day average sits relative to your own shaded normal range.</p>
+            <div class="hm-head-row">
+              <p class="card-h">Health Monitor <span class="r" id="hm-r">Personal 28d ranges</span></p>
+              <div class="seg" role="group" aria-label="Score scale" id="seg-scale">
+                <button type="button" data-s="z" aria-pressed="true">Z-score (σ)</button>
+                <button type="button" data-s="10" aria-pressed="false">Score (/10)</button>
+              </div>
+            </div>
+            <p class="chart-cap" id="hm-cap">Every measure is standardized against your prior 28-day baseline so right (+) is always better and left (−) is worse.</p>
+            <div class="hm-legend" id="hm-legend"></div>
             <div class="hm-list" id="v1-health-monitor"></div>
             <div class="guard-strip" id="v1-guard-strip"></div>
           </article>
@@ -859,10 +918,16 @@
                   <button type="button" data-m="cv" aria-pressed="false">Stability</button>
                   <button type="button" data-m="dip" aria-pressed="false">HR Dip</button>
                 </div>
-                <div class="seg" role="group" aria-label="Select range" id="seg-range">
-                  <button type="button" data-d="14" aria-pressed="false">14D</button>
-                  <button type="button" data-d="30" aria-pressed="true">30D</button>
-                  <button type="button" data-d="60" aria-pressed="false">60D</button>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <div class="seg" role="group" aria-label="Select unit" id="seg-unit">
+                    <button type="button" data-u="z" aria-pressed="true">σ</button>
+                    <button type="button" data-u="raw" aria-pressed="false">Raw</button>
+                  </div>
+                  <div class="seg" role="group" aria-label="Select range" id="seg-range">
+                    <button type="button" data-d="14" aria-pressed="false">14D</button>
+                    <button type="button" data-d="30" aria-pressed="true">30D</button>
+                    <button type="button" data-d="60" aria-pressed="false">60D</button>
+                  </div>
                 </div>
               </div>
               <p class="chart-cap" id="trend-cap"></p>
@@ -1050,7 +1115,37 @@
   };
   var LM = {};
   var REVEAL_HOOKS = {};
-  var TREND_STATE = { metric: "hrv", days: window.innerWidth < 560 ? 14 : 30 };
+  var TREND_STATE = { metric: "hrv", days: window.innerWidth < 560 ? 14 : 30, unit: "z" };
+  var SCALE_MODE = "z";
+  try { if (localStorage.getItem("tl-scale") === "10") SCALE_MODE = "10"; } catch (e) {}
+
+  function zTo10(z) {
+    if (z == null) return null;
+    return Math.max(0, Math.min(10, Math.round((6.0 + 2.0 * z) * 10) / 10));
+  }
+  function fmtZ(z) {
+    if (z == null) return "—";
+    return (z >= 0 ? "+" : "−") + Math.abs(z).toFixed(1) + "σ";
+  }
+  function fmtScoreVal(z, s10) {
+    if (z == null && s10 == null) return "—";
+    if (SCALE_MODE === "10") {
+      var v10 = s10 != null ? s10 : zTo10(z);
+      return v10 != null ? v10.toFixed(1) + "/10" : "—";
+    }
+    return fmtZ(z);
+  }
+  function fmtScore(obj) { return obj ? fmtScoreVal(obj.good_z, obj.score10) : "—"; }
+  function tierBadgeCls(tier) {
+    return tier === "great" || tier === "strong" ? "good"
+      : tier === "watch" ? "warn"
+      : tier === "strained" ? "bad" : "";
+  }
+  function tierBarCls(tier) {
+    return tier === "great" || tier === "strong" ? ""
+      : tier === "watch" ? "warn"
+      : tier === "strained" ? "bad" : "normal";
+  }
   var LAST_DATA = null;
 
   /* ---------- theme (dark default, shared tl-theme with v0.html) ---------- */
@@ -1391,22 +1486,8 @@
       txt("chip-body", fmt1(g.smooth_kg) + " kg");
     });
 
-    /* Ring 2: Recovery (Bevel-style verdict) */
-    draw("hero-auto", function () {
-      var rec = D.recovery; if (!rec || !rec.hrv) throw new Error("no HRV");
-      var v = (rec.summary && rec.summary.verdict) || { level: "steady", title: "Steady" };
-      var shortMap = { push: "Ready", steady: "Steady", easy: "Easy", recover: "Rest", calibrating: "Syncing" };
-      var pctMap = { push: 0.92, steady: 0.78, easy: 0.56, recover: 0.34, calibrating: 0.4 };
-      var colMap = { push: "var(--good)", steady: "var(--series-1)", easy: "var(--warn)", recover: "var(--bad)", calibrating: "var(--muted)" };
-      var clsMap = { push: "good", steady: null, easy: "warn", recover: "bad", calibrating: null };
-      var geo = rec.hrv.s7_geo_ms != null ? rec.hrv.s7_geo_ms : rec.hrv.s7;
-      var rhrNote = rec.rhr && rec.rhr.base_med != null
-        ? " · RHR " + (rec.rhr.s7 - rec.rhr.base_med >= 0 ? "+" : "−") + Math.abs(rec.rhr.s7 - rec.rhr.base_med).toFixed(1)
-        : "";
-      ringHero("hero-auto", pctMap[v.level], colMap[v.level], "Recovery", shortMap[v.level] || "Steady", "", clsMap[v.level],
-        "HRV " + Math.round(geo) + " ms" + rhrNote);
-      txt("chip-recovery", (shortMap[v.level] || "Steady") + " · " + Math.round(geo) + " ms");
-    });
+    /* Ring 2: Recovery (Standardized composite z / 10) */
+    renderRecoveryHero(D);
 
     /* Ring 3: Sleep */
     draw("hero-sleep", function () {
@@ -1759,81 +1840,127 @@
     });
   }
 
+  function renderRecoveryHero(D) {
+    draw("hero-auto", function () {
+      var rec = D.recovery; if (!rec || !rec.hrv) throw new Error("no HRV");
+      var v = (rec.summary && rec.summary.verdict) || { level: "steady", title: "Steady baseline" };
+      var comp = rec.summary && rec.summary.composite;
+      var shortMap = { push: "Ready", steady: "Steady", easy: "Easy", recover: "Rest", calibrating: "Syncing" };
+      var pctMap = { push: 0.90, steady: 0.72, easy: 0.52, recover: 0.30, calibrating: 0.40 };
+      var colMap = { push: "var(--good)", steady: "var(--series-1)", easy: "var(--warn)", recover: "var(--bad)", calibrating: "var(--muted)" };
+      var clsMap = { push: "good", steady: null, easy: "warn", recover: "bad", calibrating: null };
+      var geo = rec.hrv.s7_geo_ms != null ? rec.hrv.s7_geo_ms : rec.hrv.s7;
+      if (comp && comp.good_z != null) {
+        var fill = Math.max(0.14, Math.min(1, comp.score10 / 10));
+        var col = comp.tier === "great" || comp.tier === "strong" ? "var(--good)"
+          : comp.tier === "watch" ? "var(--warn)"
+          : comp.tier === "strained" ? "var(--bad)" : "var(--series-1)";
+        var cls = comp.tier === "great" || comp.tier === "strong" ? "good"
+          : comp.tier === "watch" ? "warn"
+          : comp.tier === "strained" ? "bad" : null;
+        var mainV = SCALE_MODE === "10" ? comp.score10.toFixed(1) : fmtZ(comp.good_z);
+        var mainU = SCALE_MODE === "10" ? "/10" : "";
+        ringHero("hero-auto", fill, col, "Recovery", mainV, mainU, cls,
+          v.title + " · HRV " + Math.round(geo) + " ms");
+        txt("chip-recovery", fmtScore(comp) + " · " + comp.tier_label);
+      } else {
+        ringHero("hero-auto", pctMap[v.level], colMap[v.level], "Recovery", shortMap[v.level] || "Steady", "", clsMap[v.level],
+          "HRV " + Math.round(geo) + " ms");
+        txt("chip-recovery", (shortMap[v.level] || "Steady") + " · " + Math.round(geo) + " ms");
+      }
+    });
+  }
+
   /* =================================================== TAB 2: BEVEL RECOVERY & SLEEP */
 
   function renderHealthMonitor(rec) {
-    /* Plain-English Bevel Verdict Banner */
+    /* Plain-English Bevel Verdict Banner + transparent composite pill */
     var v = (rec.summary && rec.summary.verdict) || { level: "steady", title: "Steady baseline", text: rec.summary ? rec.summary.reason : "" };
+    var comp = rec.summary && rec.summary.composite;
+    var scorePill = "";
+    if (comp && comp.good_z != null) {
+      var tipTxt = "Unweighted mean of " + comp.n + " standardized autonomic signals (" + (comp.components || []).join(", ") +
+        "): " + fmtZ(comp.good_z) + " = " + comp.score10.toFixed(1) + "/10 (formula: 6 + 2·z" +
+        (comp.capped_by ? "; safety-capped by " + comp.capped_by : "") + ").";
+      scorePill = '<div class="verdict-score" data-tier="' + comp.tier + '" title="' + tipTxt.replace(/"/g, "&quot;") + '">' +
+        '<b>' + fmtScore(comp) + '</b><span>' + comp.tier_label + ' · ' + comp.n + ' signals</span></div>';
+    }
     document.getElementById("v1-verdict").innerHTML =
       '<div class="verdict-banner" data-level="' + v.level + '"><i class="verdict-dot" aria-hidden="true"></i>' +
-      '<div><h2>' + v.title + '</h2><p>' + v.text + "</p></div></div>";
+      '<div class="verdict-main"><h2>' + v.title + '</h2><p>' + v.text + "</p></div>" + scorePill + "</div>";
+
+    /* Caption & 5-tier scale legend */
+    var is10 = SCALE_MODE === "10";
+    txt("hm-cap", is10
+      ? "Every measure is mapped linearly from your prior 28-day z-score (score = 6 + 2·z) so higher is always better — 6 = normal, 8+ = great."
+      : "Every measure is standardized to a directional z-score vs. your prior 28-day baseline so right (+σ) is always better and left (−σ) is worse.");
+    document.getElementById("hm-legend").innerHTML = is10
+      ? '<span><i style="background:var(--bad)"></i>Strained ≤4</span>' +
+        '<span><i style="background:var(--warn)"></i>Watch 5</span>' +
+        '<span><i style="background:var(--accent)"></i>Normal 6</span>' +
+        '<span><i style="background:var(--good)"></i>Strong 7</span>' +
+        '<span><i style="background:var(--good)"></i>Great ≥8</span>'
+      : '<span><i style="background:var(--bad)"></i>Strained ≤−1σ</span>' +
+        '<span><i style="background:var(--warn)"></i>Watch −0.5σ</span>' +
+        '<span><i style="background:var(--accent)"></i>Normal 0σ</span>' +
+        '<span><i style="background:var(--good)"></i>Strong +0.5σ</span>' +
+        '<span><i style="background:var(--good)"></i>Great ≥+1σ</span>';
 
     var host = document.getElementById("v1-health-monitor"); host.innerHTML = "";
-    function addHMRow(name, hint, valStr, valNum, normLo, normHi, minScale, maxScale, badgeTxt, badgeCls, pinCls) {
-      var span = Math.max(maxScale - minScale, 0.001);
-      function pct(x) { return Math.max(2, Math.min(98, (x - minScale) / span * 100)); }
-      var zL = pct(normLo), zR = pct(normHi), pX = pct(valNum);
+    function addHMRow(name, rawDetail, scoreObj) {
+      var gz = scoreObj && scoreObj.good_z != null ? scoreObj.good_z : null;
+      var s10 = scoreObj && scoreObj.score10 != null ? scoreObj.score10 : null;
+      var tier = (scoreObj && scoreObj.tier) || "calibrating";
+      var tierLbl = (scoreObj && scoreObj.tier_label) || "Calibrating";
+      var pX = gz != null ? Math.max(3, Math.min(97, (gz + 2.5) / 5.0 * 100)) : 50;
+      var barL = Math.min(50, pX), barW = Math.max(1.5, Math.abs(pX - 50));
+      var bCls = tierBadgeCls(tier), barCls = tierBarCls(tier);
+      var valCls = tier === "great" || tier === "strong" ? "good" : tier === "watch" ? "warn" : tier === "strained" ? "bad" : "";
+      var scaleHTML = is10
+        ? '<span style="left:10%">2</span><span style="left:30%">4</span><span style="left:50%">6</span><span class="s-great" style="left:70%">8</span><span style="left:90%">10</span>'
+        : '<span style="left:10%">−2σ</span><span style="left:30%">−1σ</span><span style="left:50%">0</span><span class="s-great" style="left:70%">+1σ</span><span style="left:90%">+2σ</span>';
       var row = document.createElement("div"); row.className = "hm-row";
       row.innerHTML =
-        '<div class="hm-info"><div class="hm-name">' + name + '</div><div class="hm-hint">' + hint + '</div></div>' +
+        '<div class="hm-info"><div class="hm-name">' + name + '</div><div class="hm-hint">' + rawDetail + '</div></div>' +
         '<div class="hm-track-wrap"><div class="hm-track">' +
-          '<div class="hm-zone" style="left:' + zL.toFixed(1) + '%;width:' + Math.max(4, zR - zL).toFixed(1) + '%"></div>' +
-          '<div class="hm-pin ' + (pinCls || "") + '" style="left:' + pX.toFixed(1) + '%"></div>' +
-        '</div><div class="hm-scale"><span>Normal ' + normLo + '–' + normHi + '</span><span>Your 7d</span></div></div>' +
-        '<div class="hm-right"><span class="hm-val">' + valStr + '</span><span class="badge ' + (badgeCls || "") + '">' + badgeTxt + "</span></div>";
+          '<div class="hm-zone"></div>' +
+          '<div class="hm-tick" style="left:30%"></div>' +
+          '<div class="hm-zero"></div>' +
+          '<div class="hm-tick great" style="left:70%"></div>' +
+          (gz != null ? '<div class="hm-bar ' + barCls + '" style="left:' + barL.toFixed(1) + '%;width:' + barW.toFixed(1) + '%"></div>' : "") +
+          (gz != null ? '<div class="hm-pin ' + barCls + '" style="left:' + pX.toFixed(1) + '%"></div>' : "") +
+        '</div><div class="hm-scale">' + scaleHTML + '</div></div>' +
+        '<div class="hm-right"><span class="hm-val ' + valCls + '">' + fmtScoreVal(gz, s10) + '</span>' +
+          '<span class="badge ' + bCls + '">' + tierLbl + "</span></div>";
       host.appendChild(row);
     }
 
     var hrv = rec.hrv, rhr = rec.rhr, ad = rec.autonomic_depth || {};
     if (hrv && hrv.s7 != null) {
       var geo = hrv.s7_geo_ms != null ? hrv.s7_geo_ms : hrv.s7;
-      var lo = hrv.swc_low_ms != null ? hrv.swc_low_ms : (hrv.band_low || geo - 8);
-      var hi = hrv.swc_high_ms != null ? hrv.swc_high_ms : (hrv.band_high || geo + 8);
-      var pad = Math.max((hi - lo) * 1.1, 8);
-      var isHigh = geo >= hi - 0.5, isLow = geo < lo;
-      addHMRow("Heart Rate Variability", "Higher = stronger recovery", fmt1(geo) + " ms", geo,
-        Math.round(lo), Math.round(hi), lo - pad, hi + pad,
-        isHigh ? "Strong" : isLow ? "Below normal" : "In range",
-        isLow ? "warn" : "good", isLow ? "warn" : "");
+      var hBase = hrv.swc_low_ms != null && hrv.swc_high_ms != null
+        ? Math.round(hrv.swc_low_ms) + "–" + Math.round(hrv.swc_high_ms) + " ms"
+        : (hrv.base_med != null ? fmt1(hrv.base_med) + " ms" : "28d");
+      addHMRow("Heart Rate Variability", fmt1(geo) + " ms · normal " + hBase, hrv);
     }
     if (rhr && rhr.s7 != null) {
-      var rLo = rhr.band_low != null ? rhr.band_low : rhr.s7 - 2;
-      var rHi = rhr.band_high != null ? rhr.band_high : rhr.s7 + 2;
-      var rPad = Math.max((rHi - rLo) * 0.9, 3);
-      var rGood = rhr.base_med != null && rhr.s7 <= rhr.base_med - 0.5;
-      var rHigh = rhr.s7 > rHi;
-      addHMRow("Resting Heart Rate", "Lower = fitter & rested", fmt1(rhr.s7) + " bpm", rhr.s7,
-        fmt1(rLo), fmt1(rHi), rLo - rPad, rHi + rPad,
-        rHigh ? "Elevated" : rGood ? "Lower · Good" : "Normal",
-        rHigh ? "warn" : "good", rHigh ? "warn" : "");
+      var rBase = rhr.base_med != null ? fmt1(rhr.base_med) + " bpm" : "28d";
+      addHMRow("Resting Heart Rate", fmt1(rhr.s7) + " bpm · normal " + rBase + " (lower = better)", rhr);
     }
     if (hrv && hrv.cv7 != null) {
-      var cLo = hrv.cv_swc_low != null ? hrv.cv_swc_low : 2.0;
-      var cHi = hrv.cv_swc_high != null ? hrv.cv_swc_high : 5.0;
-      var cPad = Math.max((cHi - cLo) * 1.4, 1.5);
-      var cHigh = hrv.cv7 > cHi;
-      addHMRow("HRV Stability (7d CV)", "Lower = steadier adaptation", fmt1(hrv.cv7) + "%", hrv.cv7,
-        fmt1(cLo), fmt1(cHi), Math.max(0, cLo - cPad), cHi + cPad,
-        cHigh ? "Volatile" : "Steady", cHigh ? "warn" : "good", cHigh ? "warn" : "");
+      var cBase = hrv.cv_base_med != null ? fmt1(hrv.cv_base_med) + "%" : "28d";
+      addHMRow("HRV Stability (7d CV)", fmt1(hrv.cv7) + "% · normal " + cBase + " (steadier = better)", hrv.cv_score || {});
     }
     if (ad.dip && ad.dip.s7 != null) {
-      var dBad = ad.dip.flag === "bad", dWarn = ad.dip.flag === "warn";
-      addHMRow("Overnight HR Dip", "≥10% drop = deeper rest", fmt1(ad.dip.s7) + "%", ad.dip.s7,
-        "10", "16", 3, 20,
-        dBad || dWarn ? "Blunted" : ad.dip.s7 >= 10 ? "Deep dip" : "Moderate",
-        dBad ? "bad" : dWarn ? "warn" : "good", dBad ? "bad" : dWarn ? "warn" : "");
+      var dBase = ad.dip.base_med != null ? fmt1(ad.dip.base_med) + "%" : "≥10%";
+      addHMRow("Overnight HR Dip", fmt1(ad.dip.s7) + "% · normal " + dBase, ad.dip);
     }
     if (ad.entropy && ad.entropy.s7 != null) {
-      var eMed = ad.entropy.base_med != null ? ad.entropy.base_med : 3.1;
-      var eSd = ad.entropy.base_sd != null ? ad.entropy.base_sd : 0.15;
-      var eLo = eMed - eSd, eHi = eMed + eSd;
-      var eFlag = ad.entropy.flag !== "ok";
-      addHMRow("HRV Complexity (Entropy)", "Higher = more adaptable", ad.entropy.s7.toFixed(2) + " bits", ad.entropy.s7,
-        eLo.toFixed(2), eHi.toFixed(2), eLo - 0.35, eHi + 0.35,
-        eFlag ? "Lower · Watch" : "Normal", eFlag ? "warn" : "good", eFlag ? "warn" : "info");
+      var eBase = ad.entropy.base_med != null ? ad.entropy.base_med.toFixed(2) + " bits" : "28d";
+      addHMRow("HRV Complexity (Entropy)", ad.entropy.s7.toFixed(2) + " bits · normal " + eBase, ad.entropy);
     }
 
-    /* Compact Guardrails Strip (Temp, Resp, SpO2) */
+    /* Compact Guardrails Strip (Temp, Resp, SpO2) with standardized score */
     var gr = rec.guardrails || {}, gHost = document.getElementById("v1-guard-strip"); gHost.innerHTML = "";
     [["temp", "Skin Temp Δ", 2, true], ["resp", "Resp Rate", 1, false], ["spo2", "Blood Oxygen", 1, false]].forEach(function (spec) {
       var g = gr[spec[0]]; if (!g) return;
@@ -1841,38 +1968,76 @@
       pill.className = "guard-pill" + (g.flag !== "ok" ? " " + g.flag : "");
       var uTxt = (g.unit && /^[a-z]/i.test(g.unit) ? " " : "") + (g.unit || "");
       var vTxt = (spec[3] && g.latest > 0 ? "+" : "") + g.latest.toFixed(spec[2]) + uTxt;
-      var bCls = g.flag === "bad" ? "bad" : g.flag === "warn" ? "warn" : "good";
-      pill.innerHTML = '<div><span>' + spec[1] + '</span><div><b>' + vTxt + '</b></div></div>' +
-        '<span class="badge ' + bCls + '">' + (g.flag === "ok" ? "Normal" : g.flag) + "</span>";
+      var scoreTxt = g.good_z != null ? '<span class="g-z">' + fmtScore(g) + "</span>" : "";
+      var bCls = g.flag === "bad" ? "bad" : g.flag === "warn" ? "warn" : (g.tier === "great" || g.tier === "strong" ? "good" : "good");
+      var bLbl = g.flag !== "ok" ? g.flag : (g.tier === "great" ? "Great" : "Normal");
+      pill.innerHTML = '<div><span>' + spec[1] + '</span><div><b>' + vTxt + "</b>" + scoreTxt + '</div></div>' +
+        '<span class="badge ' + bCls + '">' + bLbl + "</span>";
       gHost.appendChild(pill);
     });
     txt("hm-r", rec.summary && rec.summary.last_date ? "Updated " + shortDate(rec.summary.last_date) : "28d ranges");
   }
 
   function renderBioTrend(rec) {
-    var m = TREND_STATE.metric, days = TREND_STATE.days;
+    var m = TREND_STATE.metric, days = TREND_STATE.days, useZ = TREND_STATE.unit === "z", is10 = SCALE_MODE === "10";
     var pts = [], unit = "", color = "var(--series-1)", bandLo = null, bandHi = null, cap = "", label = "";
     if (m === "hrv" && rec.hrv) {
-      pts = rec.hrv.series.slice(-days).map(function (p) { return { d: p.d, v: p.v, s: p.s7_geo_ms != null ? p.s7_geo_ms : p.s7, bl: p.swc_low_ms, bh: p.swc_high_ms }; });
-      unit = "ms"; color = "var(--series-1)"; label = "HRV";
+      color = "var(--series-1)"; label = "HRV";
+      pts = rec.hrv.series.slice(-days).map(function (p) {
+        var rawV = p.v, rawS = p.s7_geo_ms != null ? p.s7_geo_ms : p.s7;
+        var dz = p.ln_z != null ? p.ln_z : p.z, sz = p.ln_s7_z != null ? p.ln_s7_z : p.s7_z;
+        return { d: p.d, v: useZ ? dz : rawV, s: useZ ? sz : rawS, rawV: fmt1(rawV) + " ms", rawS: fmt1(rawS) + " ms",
+          z: dz, sz: sz, bl: p.swc_low_ms, bh: p.swc_high_ms };
+      });
+      unit = useZ ? (is10 ? "/10" : "σ") : "ms";
       bandLo = rec.hrv.swc_low_ms; bandHi = rec.hrv.swc_high_ms;
-      cap = "7-day HRV (" + fmt1(rec.hrv.s7_geo_ms || rec.hrv.s7) + " ms) against your shaded personal sweet spot (" + Math.round(bandLo || 0) + "–" + Math.round(bandHi || 0) + " ms). Higher is better.";
+      cap = useZ
+        ? "HRV standardized vs. your 28d baseline (" + fmtScore(rec.hrv) + " · " + fmt1(rec.hrv.s7_geo_ms || rec.hrv.s7) + " ms). Up is always better; " + (is10 ? "≥8.0 is Great." : "≥+1.0σ is Great.")
+        : "7-day HRV (" + fmt1(rec.hrv.s7_geo_ms || rec.hrv.s7) + " ms) against your shaded personal sweet spot (" + Math.round(bandLo || 0) + "–" + Math.round(bandHi || 0) + " ms). Higher is better.";
     } else if (m === "rhr" && rec.rhr) {
-      pts = rec.rhr.series.slice(-days).map(function (p) { return { d: p.d, v: p.v, s: p.s7, bl: p.band_low, bh: p.band_high }; });
-      unit = "bpm"; color = "var(--series-2)"; label = "Resting HR";
+      color = "var(--series-2)"; label = "Resting HR";
+      pts = rec.rhr.series.slice(-days).map(function (p) {
+        var dz = p.good_z != null ? p.good_z : (p.z != null ? -p.z : null);
+        var sz = p.s7_good_z != null ? p.s7_good_z : (p.s7_z != null ? -p.s7_z : null);
+        return { d: p.d, v: useZ ? dz : p.v, s: useZ ? sz : p.s7, rawV: fmt1(p.v) + " bpm", rawS: fmt1(p.s7) + " bpm",
+          z: dz, sz: sz, bl: p.band_low, bh: p.band_high };
+      });
+      unit = useZ ? (is10 ? "/10" : "σ") : "bpm";
       bandLo = rec.rhr.band_low; bandHi = rec.rhr.band_high;
-      cap = "7-day Resting HR (" + fmt1(rec.rhr.s7) + " bpm) vs your normal band (" + fmt1(bandLo || 0) + "–" + fmt1(bandHi || 0) + " bpm). Lower indicates stronger cardiovascular recovery.";
+      cap = useZ
+        ? "Resting HR flipped upright (" + fmtScore(rec.rhr) + " · " + fmt1(rec.rhr.s7) + " bpm) so higher on the chart means lower, fitter resting HR."
+        : "7-day Resting HR (" + fmt1(rec.rhr.s7) + " bpm) vs your normal band (" + fmt1(bandLo || 0) + "–" + fmt1(bandHi || 0) + " bpm). Lower indicates stronger cardiovascular recovery.";
     } else if (m === "cv" && rec.hrv) {
-      pts = rec.hrv.series.filter(function (p) { return p.cv7 != null; }).slice(-days).map(function (p) { return { d: p.d, v: p.cv7, s: p.cv7, bl: rec.hrv.cv_swc_low, bh: rec.hrv.cv_swc_high }; });
-      unit = "%"; color = "var(--series-3)"; label = "HRV Stability (CV)";
-      bandLo = rec.hrv.cv_swc_low; bandHi = rec.hrv.cv_swc_high;
-      cap = "7-day HRV coefficient of variation (" + fmt1(rec.hrv.cv7) + "%). Lower & steady means consistent recovery; sharp spikes signal acute training stress.";
+      color = "var(--series-3)"; label = "HRV Stability (CV)";
+      pts = rec.hrv.series.filter(function (p) { return useZ ? p.cv_good_z != null : p.cv7 != null; }).slice(-days).map(function (p) {
+        return { d: p.d, v: useZ ? p.cv_good_z : p.cv7, s: useZ ? p.cv_good_z : p.cv7,
+          rawV: fmt1(p.cv7) + "%", rawS: fmt1(p.cv7) + "%", z: p.cv_good_z, sz: p.cv_good_z,
+          bl: rec.hrv.cv_swc_low, bh: rec.hrv.cv_swc_high };
+      });
+      unit = useZ ? (is10 ? "/10" : "σ") : "%";
+      cap = useZ
+        ? "HRV stability flipped upright (" + fmtScore(rec.hrv.cv_score) + " · CV " + fmt1(rec.hrv.cv7) + "%) so higher means steadier day-to-day adaptation."
+        : "7-day HRV coefficient of variation (" + fmt1(rec.hrv.cv7) + "%). Lower & steady means consistent recovery; sharp spikes signal acute training stress.";
     } else if (m === "dip" && rec.autonomic_depth && rec.autonomic_depth.dip) {
       var dp = rec.autonomic_depth.dip;
-      pts = dp.series.slice(-days).map(function (p) { return { d: p.d, v: p.v, s: p.v, bl: 10, bh: 16 }; });
-      unit = "%"; color = "var(--series-5)"; label = "Overnight HR Dip";
-      bandLo = 10; bandHi = 16;
-      cap = "How far sleeping non-REM heart rate dropped below daytime RHR (7d avg " + fmt1(dp.s7) + "%). Aim for ≥10%.";
+      color = "var(--series-5)"; label = "Overnight HR Dip";
+      pts = dp.series.slice(-days).map(function (p) {
+        var dz = p.z != null ? p.z : null, sz = p.s7_z != null ? p.s7_z : dz;
+        return { d: p.d, v: useZ ? dz : p.v, s: useZ ? sz : (p.s7 != null ? p.s7 : p.v),
+          rawV: fmt1(p.v) + "%", rawS: fmt1(p.s7 != null ? p.s7 : p.v) + "%", z: dz, sz: sz, bl: 10, bh: 16 };
+      });
+      unit = useZ ? (is10 ? "/10" : "σ") : "%";
+      cap = useZ
+        ? "Overnight non-REM HR dip vs. your 28d baseline (" + fmtScore(dp) + " · 7d " + fmt1(dp.s7) + "%). Up means deeper overnight parasympathetic drop."
+        : "How far sleeping non-REM heart rate dropped below daytime RHR (7d avg " + fmt1(dp.s7) + "%). Aim for ≥10%.";
+    }
+    if (useZ) {
+      pts = pts.filter(function (p) { return p.s != null; });
+      if (is10) {
+        pts = pts.map(function (p) {
+          return Object.assign({}, p, { v: p.v != null ? zTo10(p.v) : zTo10(p.s), s: zTo10(p.s) });
+        });
+      }
     }
     if (!pts.length) throw new Error("no readings for " + m);
     txt("trend-cap", cap);
@@ -1881,36 +2046,75 @@
     var f = svgFit("v1-bio-trend", 230, 620), s = f.s, W = f.W, H = f.H, mob = f.mobile;
     var L = 42, R = mob ? 66 : 74, T = 18, B = 28, pw = W - L - R, ph = H - T - B;
     var vals = [];
-    pts.forEach(function (p) { vals.push(p.v, p.s); if (p.bl != null) vals.push(p.bl); if (p.bh != null) vals.push(p.bh); });
+    pts.forEach(function (p) {
+      if (p.v != null) vals.push(p.v);
+      if (p.s != null) vals.push(p.s);
+      if (!useZ) { if (p.bl != null) vals.push(p.bl); if (p.bh != null) vals.push(p.bh); }
+    });
+    if (useZ) {
+      if (is10) vals.push(3.5, 8.5); else vals.push(-1.3, 1.3);
+    }
     var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
-    var pad = Math.max((hi - lo) * 0.16, 1.5); lo -= pad; hi += pad;
+    var pad = useZ ? (is10 ? 0.5 : 0.25) : Math.max((hi - lo) * 0.16, 1.5);
+    lo -= pad; hi += pad;
+    if (useZ && is10) { lo = Math.max(0, lo); hi = Math.min(10, hi); }
     var t0 = dnum(pts[0].d), t1 = dnum(pts[pts.length - 1].d); if (t1 <= t0) t1 = t0 + 86400000;
     function X(iso) { return L + (dnum(iso) - t0) / (t1 - t0) * pw; }
     function Y(v) { return T + ph - (v - lo) / (hi - lo) * ph; }
 
-    [lo, (lo + hi) / 2, hi].forEach(function (v) {
-      s.appendChild(el("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: "gridline" }));
-      s.appendChild(el("text", { x: L - 6, y: Y(v) + 4, class: "tick", "text-anchor": "end" }, unit === "%" ? fmt1(v) : Math.round(v)));
-    });
-
-    /* Shaded green "Your Normal" corridor */
-    var banded = pts.filter(function (p) { return p.bl != null && p.bh != null; });
-    if (banded.length >= 2) {
-      var topE = banded.map(function (p, i) { return (i ? "L" : "M") + X(p.d).toFixed(1) + " " + Y(p.bh).toFixed(1); }).join(" ");
-      var botE = banded.slice().reverse().map(function (p) { return "L" + X(p.d).toFixed(1) + " " + Y(p.bl).toFixed(1); }).join(" ");
-      s.appendChild(el("path", { d: topE + " " + botE + " Z", fill: "var(--good)", "fill-opacity": 0.14 }));
-      var bLast = banded[banded.length - 1];
-      s.appendChild(el("text", { x: L + 6, y: Math.max(T + 12, Y(bLast.bh) + 12), class: "tick", style: "fill:var(--good)" }, "Your normal"));
+    if (useZ) {
+      var ticksZ = is10 ? [4, 6, 8, 10] : [-1, 0, 1, 2];
+      ticksZ.forEach(function (v) {
+        if (v < lo || v > hi) return;
+        var isMid = is10 ? v === 6 : v === 0;
+        var isGreat = is10 ? v === 8 : v === 1;
+        var isLow = is10 ? v === 4 : v === -1;
+        s.appendChild(el("line", {
+          x1: L, x2: W - R, y1: Y(v), y2: Y(v),
+          class: isMid ? "baseline" : "gridline",
+          stroke: isGreat ? "var(--good)" : isLow ? "var(--warn)" : undefined,
+          "stroke-dasharray": isGreat || isLow ? "4 4" : undefined,
+          "stroke-opacity": isGreat || isLow ? 0.55 : undefined
+        }));
+        var lbl = is10 ? String(v) : (v > 0 ? "+" + v + "σ" : v === 0 ? "0σ" : "−" + Math.abs(v) + "σ");
+        s.appendChild(el("text", { x: L - 6, y: Y(v) + 4, class: "tick", "text-anchor": "end",
+          style: isGreat ? "fill:var(--good)" : isLow ? "fill:var(--warn)" : "" }, lbl));
+      });
+      var nLo = is10 ? 5.0 : -0.5, nHi = is10 ? 7.0 : 0.5;
+      s.appendChild(el("rect", { x: L, y: Y(nHi), width: pw, height: Math.max(2, Y(nLo) - Y(nHi)), fill: "var(--accent)", "fill-opacity": 0.11 }));
+      s.appendChild(el("text", { x: L + 6, y: Math.max(T + 12, Y(nHi) + 12), class: "tick", style: "fill:var(--muted)" }, "Normal"));
+      var gMark = is10 ? 8.0 : 1.0;
+      if (gMark >= lo && gMark <= hi) {
+        s.appendChild(el("text", { x: L + 6, y: Y(gMark) - 4, class: "tick", style: "fill:var(--good)" }, is10 ? "Great (8+)" : "Great (+1σ)"));
+      }
+    } else {
+      [lo, (lo + hi) / 2, hi].forEach(function (v) {
+        s.appendChild(el("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: "gridline" }));
+        s.appendChild(el("text", { x: L - 6, y: Y(v) + 4, class: "tick", "text-anchor": "end" }, unit === "%" ? fmt1(v) : Math.round(v)));
+      });
+      var banded = pts.filter(function (p) { return p.bl != null && p.bh != null; });
+      if (banded.length >= 2) {
+        var topE = banded.map(function (p, i) { return (i ? "L" : "M") + X(p.d).toFixed(1) + " " + Y(p.bh).toFixed(1); }).join(" ");
+        var botE = banded.slice().reverse().map(function (p) { return "L" + X(p.d).toFixed(1) + " " + Y(p.bl).toFixed(1); }).join(" ");
+        s.appendChild(el("path", { d: topE + " " + botE + " Z", fill: "var(--good)", "fill-opacity": 0.14 }));
+        var bLast = banded[banded.length - 1];
+        s.appendChild(el("text", { x: L + 6, y: Math.max(T + 12, Y(bLast.bh) + 12), class: "tick", style: "fill:var(--good)" }, "Your normal"));
+      }
     }
 
     s.appendChild(el("path", { d: brokenPath(pts.map(function (p) { return { x: X(p.d), y: Y(p.s), t: dnum(p.d) }; }), 5), class: "line", stroke: color }));
     pts.forEach(function (p) {
+      if (p.v == null) return;
+      var tipBody = useZ
+        ? "<b>" + fmtScoreVal(p.sz, zTo10(p.sz)) + "</b> (7d) · " + p.rawS + "<br>Day: " + fmtScoreVal(p.z, zTo10(p.z)) + " · " + p.rawV
+        : "<b>" + p.rawV + "</b>" + (p.rawS !== p.rawV ? " · 7d " + p.rawS : "") + (p.sz != null ? "<br>Standardized: " + fmtScoreVal(p.sz, zTo10(p.sz)) : "");
       s.appendChild(tipOn(el("circle", { cx: X(p.d), cy: Y(p.v), r: mob ? 3.5 : 3, fill: color, "fill-opacity": 0.65 }),
-        tk(longDate(p.d) + " · " + label) + tv("<b>" + fmt1(p.v) + " " + unit + "</b>" + (p.s !== p.v ? " · 7d " + fmt1(p.s) + " " + unit : ""))));
+        tk(longDate(p.d) + " · " + label) + tv(tipBody)));
     });
     var last = pts[pts.length - 1];
     s.appendChild(el("circle", { cx: X(last.d), cy: Y(last.s), r: 5, fill: "var(--ink)", stroke: color, "stroke-width": 2.4 }));
-    s.appendChild(el("text", { x: W - 4, y: Math.min(T + ph - 4, Math.max(T + 14, Y(last.s) + 4)), class: "dlab", "text-anchor": "end", fill: "var(--ink)" }, fmt1(last.s) + " " + unit));
+    var endTxt = useZ ? fmtScoreVal(last.sz, zTo10(last.sz)) : fmt1(last.s) + " " + unit;
+    s.appendChild(el("text", { x: W - 4, y: Math.min(T + ph - 4, Math.max(T + 14, Y(last.s) + 4)), class: "dlab", "text-anchor": "end", fill: "var(--ink)" }, endTxt));
 
     var nT = mob ? 4 : 6;
     for (var k = 0; k < nT; k++) {
@@ -1932,8 +2136,9 @@
       '<span><i style="background:var(--series-3)"></i>REM <b>' + Math.round(remP) + '%</b></span>' +
       '<span><i style="background:var(--series-1)"></i>Light <b>' + Math.round(lightP) + '%</b></span>';
 
-    var sriTxt = sleep.sri && sleep.sri.latest != null ? " · SRI " + Math.round(sleep.sri.latest) + (sleep.sri.latest >= 80 ? " (consistent)" : "") : "";
-    txt("sleep-r", "7d " + fmtHM(sleep.s7_min) + sriTxt);
+    var sriTxt = sleep.sri && sleep.sri.latest != null ? " · SRI " + Math.round(sleep.sri.latest) : "";
+    var slScore = sleep.good_z != null ? " · " + fmtScore(sleep) : "";
+    txt("sleep-r", "7d " + fmtHM(sleep.s7_min) + sriTxt + slScore);
     txt("sleep-cap", (sleep.s7_min >= 420 ? "Above your 7h sleep goal" : "Under your 7h sleep goal") +
       (sleep.eff_s7 != null ? " at " + fmt1(sleep.eff_s7) + "% efficiency." : "."));
 
@@ -2455,7 +2660,8 @@
       if ((show.length - 1 - i) % 3 === 0) s.appendChild(el("text", { x: cx, y: H - 5, class: "tick", "text-anchor": "middle" }, shortDate(w.w)));
     });
     s.appendChild(el("line", { x1: L, x2: W - R, y1: stepTop + stepH, y2: stepTop + stepH, class: "baseline" }));
-    txt("neat-r", show.length + " weeks");
+    var stScore = neat.steps && neat.steps.good_z != null ? " · " + fmtScore(neat.steps) : "";
+    txt("neat-r", show.length + " weeks" + stScore);
   }
 
   function cardioChart(cardio) {
@@ -2550,16 +2756,37 @@
 
   /* =================================================== MAIN ORCHESTRATOR */
 
-  function wireTrendControls(rec) {
+  function wireTrendControls(D, rec, reg) {
     var mBtns = document.querySelectorAll("#seg-metric button");
     var dBtns = document.querySelectorAll("#seg-range button");
+    var uBtns = document.querySelectorAll("#seg-unit button");
+    var sBtns = document.querySelectorAll("#seg-scale button");
     function syncBtns() {
       mBtns.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-m") === TREND_STATE.metric ? "true" : "false"); });
       dBtns.forEach(function (b) { b.setAttribute("aria-pressed", Number(b.getAttribute("data-d")) === TREND_STATE.days ? "true" : "false"); });
+      uBtns.forEach(function (b) {
+        var isZ = b.getAttribute("data-u") === "z";
+        if (isZ) b.textContent = SCALE_MODE === "10" ? "/10" : "σ";
+        b.setAttribute("aria-pressed", b.getAttribute("data-u") === TREND_STATE.unit ? "true" : "false");
+      });
+      sBtns.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-s") === SCALE_MODE ? "true" : "false"); });
     }
     syncBtns();
     mBtns.forEach(function (b) { b.onclick = function () { TREND_STATE.metric = b.getAttribute("data-m"); syncBtns(); draw("v1-bio-trend", function () { renderBioTrend(rec); }); }; });
     dBtns.forEach(function (b) { b.onclick = function () { TREND_STATE.days = Number(b.getAttribute("data-d")); syncBtns(); draw("v1-bio-trend", function () { renderBioTrend(rec); }); }; });
+    uBtns.forEach(function (b) { b.onclick = function () { TREND_STATE.unit = b.getAttribute("data-u"); syncBtns(); draw("v1-bio-trend", function () { renderBioTrend(rec); }); }; });
+    sBtns.forEach(function (b) {
+      b.onclick = function () {
+        SCALE_MODE = b.getAttribute("data-s");
+        try { localStorage.setItem("tl-scale", SCALE_MODE); } catch (e) {}
+        syncBtns();
+        renderRecoveryHero(D);
+        draw("v1-health-monitor", function () { renderHealthMonitor(rec); });
+        draw("v1-bio-trend", function () { renderBioTrend(rec); });
+        draw("v1-sleep", function () { renderSleepCard(rec.sleep); });
+        draw("v1-neat", function () { neatChart(rec.neat, reg); });
+      };
+    });
   }
 
   function renderDashboard(D, st) {
@@ -2608,7 +2835,7 @@
     var rec = D.recovery;
     if (rec) {
       draw("v1-health-monitor", function () { renderHealthMonitor(rec); });
-      wireTrendControls(rec);
+      wireTrendControls(D, rec, reg);
       var drawRecTab = function () {
         draw("v1-bio-trend", function () { renderBioTrend(rec); });
         draw("v1-sleep", function () { renderSleepCard(rec.sleep); });

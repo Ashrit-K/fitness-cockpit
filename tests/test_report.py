@@ -1296,3 +1296,112 @@ def test_momentum_downranks_and_dates_stale_tape_wins():
     assert ids.index("sleep-sri") < ids.index("waist-drop")
     waist_win = next(w for w in mom["all_wins"] if w["id"] == "waist-drop")
     assert "as of 13 Sep" in waist_win["detail"]
+
+
+def test_directional_z_scores_and_score10_sign_conventions():
+    # 21 baseline days with mild variance, followed by 7 stronger recovery days:
+    # higher HRV, lower RHR, steadier (lower) HRV CV, deeper HR dip, higher entropy,
+    # cooler/normal temp, lower resp rate, higher SpO2, longer sleep, more steps.
+    ov = {}
+    for i in range(28):
+        if i < 21:
+            # Oscillating baseline so prior 28d SD > 0 for every metric
+            w = (i % 3) - 1  # -1, 0, +1
+            ov[i] = {
+                "hrv_ms": 55.0 + w * 4.0,
+                "rhr_bpm": 64.0 + w * 1.5,
+                "non_rem_hr_bpm": 57.5 + w * 1.0,
+                "hrv_entropy": 3.00 + w * 0.12,
+                "skin_temp_delta_c": 0.05 * w,
+                "resp_rate": 14.2 + w * 0.4,
+                "spo2_pct": 97.2 + w * 0.4,
+                "sleep_min": 440 + w * 25,
+                "steps": 7000 + w * 800,
+            }
+        else:
+            # 7 strong, steady recovery days
+            ov[i] = {
+                "hrv_ms": 66.0,
+                "rhr_bpm": 60.5,
+                "non_rem_hr_bpm": 51.0,
+                "hrv_entropy": 3.32,
+                "skin_temp_delta_c": 0.01,
+                "resp_rate": 13.85,
+                "spo2_pct": 98.4,
+                "sleep_min": 495,
+                "steps": 9200,
+            }
+    rec = report.recovery(_fitbit_days("2026-10-01", 28, ov), [], [], None, [])
+
+    # All directional good_z values must be positive on a genuinely better week
+    assert rec["hrv"]["ln_s7_z"] is not None and rec["hrv"]["good_z"] > 1.0
+    assert rec["hrv"]["tier"] == "great"
+    assert rec["hrv"]["score10"] >= 8.0
+    assert rec["hrv"]["series"][-1]["ln_s7_z"] == rec["hrv"]["ln_s7_z"]
+
+    # Resting HR lowered -> flipped to positive good_z
+    assert rec["rhr"]["s7_z"] < -1.0
+    assert rec["rhr"]["good_z"] > 1.0
+    assert rec["rhr"]["tier"] == "great"
+    assert rec["rhr"]["series"][-1]["s7_good_z"] == rec["rhr"]["good_z"]
+
+    # Lower HRV CV (steadier rhythm) -> flipped to positive good_z
+    assert rec["hrv"]["cv_score"]["good_z"] > 0.5
+
+    # Higher dip & entropy -> positive good_z
+    assert rec["autonomic_depth"]["dip"]["good_z"] > 0.5
+    assert rec["autonomic_depth"]["entropy"]["good_z"] > 0.5
+
+    # Guardrails: resp lowered (+), spo2 higher (+), temp near 0 (~0 / normal)
+    assert rec["guardrails"]["resp"]["good_z"] > 0.5
+    assert rec["guardrails"]["spo2"]["good_z"] > 0.5
+    assert -0.5 < rec["guardrails"]["temp"]["good_z"] <= 0.0
+
+    # Sleep & steps improved -> positive good_z
+    assert rec["sleep"]["good_z"] > 0.5
+    assert rec["neat"]["steps"]["good_z"] > 0.5
+
+    # Transparent composite reflects strong positive mean
+    comp = rec["summary"]["composite"]
+    assert comp["good_z"] >= 1.0
+    assert comp["tier"] == "great"
+    assert comp["score10"] == round(min(10.0, max(0.0, 6.0 + 2.0 * comp["good_z"])), 1)
+    assert comp["n"] == 5 and comp["capped_by"] is None
+
+
+def test_composite_recovery_caps_on_guardrail_and_maladaptation():
+    # 1. Fever guardrail (skin_temp_delta_c = +1.1°C -> flag == "bad") must cap composite <= -1.2
+    ov_fever = {i: {"hrv_ms": 62.0 + (i % 3), "rhr_bpm": 62.0 - (i % 2) * 0.5, "skin_temp_delta_c": 0.05 * (i % 2)}
+                for i in range(24)}
+    ov_fever[23]["skin_temp_delta_c"] = 1.1
+    rec_fever = report.recovery(_fitbit_days("2026-10-01", 24, ov_fever), [], [], None, [])
+    assert rec_fever["guardrails"]["temp"]["flag"] == "bad"
+    assert rec_fever["guardrails"]["temp"]["good_z"] <= -1.5
+    assert rec_fever["summary"]["composite"]["good_z"] <= -1.2
+    assert rec_fever["summary"]["composite"]["capped_by"] == "guardrail"
+
+    # 2. Plews maladaptation (HRV dropped below SWC + collapsed flat CV) must invert cv_score negative & cap composite
+    ov_mal = {}
+    for i in range(28):
+        if i < 21:
+            ov_mal[i] = {"hrv_ms": 60.0 + ((i % 3) - 1) * 6.0, "rhr_bpm": 62.0 + (i % 2) * 1.5}
+        else:
+            # Keep RHR artificially strong so unweighted mean would be > -1.0 without the maladaptation cap
+            ov_mal[i] = {"hrv_ms": 53.0, "rhr_bpm": 57.0}
+    rec_mal = report.recovery(_fitbit_days("2026-10-01", 28, ov_mal), [], [], None, [])
+    assert rec_mal["hrv"]["quadrant"] == "maladaptation"
+    assert rec_mal["hrv"]["cv_score"]["good_z"] <= 0.0
+    assert rec_mal["summary"]["composite"]["good_z"] <= -1.0
+    assert rec_mal["summary"]["composite"]["capped_by"] == "maladaptation"
+
+
+def test_recovery_ignores_non_finite_nan_values_for_strict_json():
+    import json
+    ov = {
+        3: {"skin_temp_delta_c": float("nan"), "hrv_ms": "NaN"},
+        5: {"resp_rate": float("inf"), "spo2_pct": float("-inf")},
+    }
+    rec = report.recovery(_fitbit_days("2026-10-01", 20, ov), [], [], None, [])
+    # Strict JSON serialization must succeed with zero NaN/Infinity tokens
+    raw = json.dumps(rec, allow_nan=False)
+    assert "NaN" not in raw and "Infinity" not in raw

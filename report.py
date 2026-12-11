@@ -1145,6 +1145,42 @@ def _stdev(values):
     return math.sqrt(var)
 
 
+def _clamp(val, lo, hi):
+    return max(lo, min(hi, val))
+
+
+def _z_score_meta(z_good):
+    """Map directional z-score (+ = better, - = worse) to transparent tier & 0-10 index.
+
+    Linear, invertible mapping: score10 = clamp(6.0 + 2.0 * z, 0, 10)
+      >= +1.0σ (8.0+)     : great
+      +0.5..+1.0σ (7.0+)  : strong
+      -0.5..+0.5σ (5-7)   : normal
+      -1.0..-0.5σ (4-5)   : watch
+      <= -1.0σ (<=4.0)    : strained
+    """
+    if z_good is None:
+        return {
+            "good_z": None,
+            "score10": None,
+            "tier": "calibrating",
+            "tier_label": "Calibrating",
+        }
+    zc = round(_clamp(float(z_good), -3.0, 3.0), 2)
+    s10 = round(_clamp(6.0 + 2.0 * zc, 0.0, 10.0), 1)
+    if zc >= 1.0:
+        tier, label = "great", "Great"
+    elif zc >= 0.5:
+        tier, label = "strong", "Strong"
+    elif zc > -0.5:
+        tier, label = "normal", "Normal"
+    elif zc > -1.0:
+        tier, label = "watch", "Watch"
+    else:
+        tier, label = "strained", "Strained"
+    return {"good_z": zc, "score10": s10, "tier": tier, "tier_label": label}
+
+
 def _rolling_metric(days_by_date, key, smooth_days=7, base_days=28, min_base=7,
                     ndigits=1):
     """Daily series with a 7d rolling mean and a strictly-prior 28d personal band.
@@ -1160,6 +1196,8 @@ def _rolling_metric(days_by_date, key, smooth_days=7, base_days=28, min_base=7,
         try:
             fval = float(val)
         except (TypeError, ValueError):
+            continue
+        if not math.isfinite(fval):
             continue
         pts.append((d, fval))
     if not pts:
@@ -1214,13 +1252,14 @@ def _strip_internal(metric):
 
 def _guardrail(days_by_date, key, label, unit, ndigits=2,
                abs_warn=None, abs_bad=None, low_warn=None, low_bad=None,
-               low_only=False):
+               low_only=False, direction="high", use_s7=False):
     m = _rolling_metric(days_by_date, key, ndigits=ndigits)
     if not m:
         return None
     last = m["latest"]
     v = last["v"]
     z = last.get("z")
+    s7_z = m.get("s7_z")
     flag = "ok"
     use_low = low_only or low_bad is not None or low_warn is not None
     if (abs_bad is not None and abs(v) >= abs_bad) or \
@@ -1233,7 +1272,26 @@ def _guardrail(days_by_date, key, label, unit, ndigits=2,
          (z is not None and ((use_low and z <= -1.5) or
                              (not use_low and abs(z) >= 1.5))):
         flag = "warn"
-    return {
+
+    raw_z = s7_z if use_s7 else z
+    gz = None
+    if raw_z is not None:
+        if direction == "low":
+            gz = -raw_z
+        elif direction == "zero":
+            gz = -abs(raw_z)
+        else:
+            gz = raw_z
+    if flag == "bad":
+        gz = min(gz, -1.5) if gz is not None else -1.5
+    elif flag == "warn":
+        gz = min(gz, -0.8) if gz is not None else -0.8
+    if use_s7 and low_bad is not None and m["s7"] < low_bad:
+        gz = min(gz, -1.5) if gz is not None else -1.5
+    elif use_s7 and low_warn is not None and m["s7"] < low_warn:
+        gz = min(gz, -0.6) if gz is not None else -0.6
+
+    out = {
         "label": label,
         "unit": unit,
         "d": last["d"],
@@ -1242,9 +1300,14 @@ def _guardrail(days_by_date, key, label, unit, ndigits=2,
         "base_med": m["base_med"],
         "base_sd": m["base_sd"],
         "z": z,
+        "s7_z": s7_z,
         "flag": flag,
-        "series": [{"d": r["d"], "v": r["v"]} for r in m["series"][-30:]],
+        "series": [{"d": r["d"], "v": r["v"], "s7": r["s7"],
+                    "z": r.get("z"), "s7_z": r.get("s7_z")}
+                   for r in m["series"][-60:]],
     }
+    out.update(_z_score_meta(gz))
+    return out
 
 
 def _hrv_ln_metrics(days_by_date, smooth_days=7, base_days=28, min_base=7):
@@ -1264,7 +1327,7 @@ def _hrv_ln_metrics(days_by_date, smooth_days=7, base_days=28, min_base=7):
             fval = float(val)
         except (TypeError, ValueError):
             continue
-        if fval > 0:
+        if math.isfinite(fval) and fval > 0:
             pts.append((d, fval, math.log(fval)))
     if not pts:
         return None
@@ -1308,6 +1371,13 @@ def _hrv_ln_metrics(days_by_date, smooth_days=7, base_days=28, min_base=7):
             row["cv_base_sd"] = round(cv_sd, 2)
             row["cv_swc_low"] = round(max(0.0, cv_med - 0.5 * cv_sd), 2)
             row["cv_swc_high"] = round(cv_med + 0.5 * cv_sd, 2)
+            if cv7 is not None:
+                raw_cv_z = -(cv7 - cv_med) / max(cv_sd, 0.25)
+                if "swc_low" in row and row["ln_s7"] < row["swc_low"] and (
+                    cv7 < row["cv_swc_low"] or (cv7 == 0.0 and cv_med > 0.0)
+                ):
+                    raw_cv_z = -abs(raw_cv_z)
+                row["cv_good_z"] = round(_clamp(raw_cv_z, -3.0, 3.0), 2)
         if cv7 is not None:
             cv_history.append((d, cv7))
         rows.append(row)
@@ -1352,8 +1422,10 @@ def _hrv_ln_metrics(days_by_date, smooth_days=7, base_days=28, min_base=7):
         "s7_geo_ms": last["s7_geo_ms"],
         "cv7": last.get("cv7"),
         "cv_base_med": last.get("cv_base_med"),
+        "cv_base_sd": last.get("cv_base_sd"),
         "cv_swc_low": last.get("cv_swc_low"),
         "cv_swc_high": last.get("cv_swc_high"),
+        "cv_good_z": last.get("cv_good_z"),
         "swc_low_ms": last.get("swc_low_ms"),
         "swc_high_ms": last.get("swc_high_ms"),
         "ln_z": last.get("ln_z"),
@@ -1468,29 +1540,52 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
                     "cv7": extra.get("cv7"),
                     "swc_low_ms": extra.get("swc_low_ms"),
                     "swc_high_ms": extra.get("swc_high_ms"),
+                    "ln_z": extra.get("ln_z"),
+                    "ln_s7_z": extra.get("ln_s7_z"),
+                    "cv_good_z": extra.get("cv_good_z"),
                 })
+        cv_gz = hrv_ln.get("cv_good_z")
+        if hrv_ln["quadrant"] == "maladaptation" and cv_gz is not None:
+            cv_gz = -abs(cv_gz)
         hrv.update({
             "ln_s7": hrv_ln["ln_s7"],
             "s7_geo_ms": hrv_ln["s7_geo_ms"],
             "cv7": hrv_ln["cv7"],
             "cv_base_med": hrv_ln["cv_base_med"],
+            "cv_base_sd": hrv_ln["cv_base_sd"],
             "cv_swc_low": hrv_ln["cv_swc_low"],
             "cv_swc_high": hrv_ln["cv_swc_high"],
+            "cv_good_z": cv_gz,
+            "cv_score": _z_score_meta(cv_gz),
             "swc_low_ms": hrv_ln["swc_low_ms"],
             "swc_high_ms": hrv_ln["swc_high_ms"],
+            "ln_z": hrv_ln["ln_z"],
+            "ln_s7_z": hrv_ln["ln_s7_z"],
             "mean_state": hrv_ln["mean_state"],
             "cv_state": hrv_ln["cv_state"],
             "quadrant": hrv_ln["quadrant"],
         })
+        hrv_gz = hrv_ln["ln_s7_z"] if hrv_ln.get("ln_s7_z") is not None else hrv.get("s7_z")
+        hrv.update(_z_score_meta(hrv_gz))
+    elif hrv:
+        hrv.update(_z_score_meta(hrv.get("s7_z")))
+
     rhr = _rolling_metric(days_by_date, "rhr_bpm", ndigits=1)
+    if rhr:
+        for pt in rhr["series"]:
+            if pt.get("z") is not None:
+                pt["good_z"] = round(_clamp(-pt["z"], -3.0, 3.0), 2)
+            if pt.get("s7_z") is not None:
+                pt["s7_good_z"] = round(_clamp(-pt["s7_z"], -3.0, 3.0), 2)
+        rhr.update(_z_score_meta(-rhr["s7_z"] if rhr.get("s7_z") is not None else None))
 
     guardrails = {
         "temp": _guardrail(days_by_date, "skin_temp_delta_c", "Skin temp Δ", "°C",
-                           ndigits=2, abs_warn=0.5, abs_bad=0.8),
+                           ndigits=2, abs_warn=0.5, abs_bad=0.8, direction="zero", use_s7=False),
         "resp": _guardrail(days_by_date, "resp_rate", "Resp rate", "brpm",
-                           ndigits=1),
+                           ndigits=1, direction="low", use_s7=False),
         "spo2": _guardrail(days_by_date, "spo2_pct", "SpO2", "%",
-                           ndigits=1, low_warn=95.0, low_bad=93.0),
+                           ndigits=1, low_warn=95.0, low_bad=93.0, direction="high", use_s7=False),
     }
 
     # Measure 2: Autonomic depth (non-REM HR dip %, HRV Shannon entropy, deep-sleep RMSSD)
@@ -1502,9 +1597,10 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
             deep_block["vs_all_ms"] = round(deep_m["s7"] - hrv["s7"], 1)
     autonomic_depth = {
         "dip": _guardrail(days_by_date, "hr_dip_pct", "Non-REM HR dip", "%",
-                          ndigits=1, low_warn=8.0, low_bad=5.0, low_only=True),
+                          ndigits=1, low_warn=8.0, low_bad=5.0, low_only=True,
+                          direction="high", use_s7=True),
         "entropy": _guardrail(days_by_date, "hrv_entropy", "HRV entropy", "bits",
-                              ndigits=2, low_only=True),
+                              ndigits=2, low_only=True, direction="high", use_s7=True),
         "deep_hrv": deep_block,
     }
 
@@ -1579,11 +1675,52 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
             "text": "Overnight HRV, resting HR, and vitals are inside your personal 28-day range.",
         }
 
+    # Transparent composite recovery index: simple unweighted mean of available
+    # core directional z-scores, safety-capped if a guardrail flags or HRV shows
+    # maladaptation. Formula: score10 = clamp(6.0 + 2.0 * z, 0, 10).
+    comp_candidates = [
+        ("HRV", hrv.get("good_z") if hrv else None),
+        ("RHR", rhr.get("good_z") if rhr else None),
+        ("CV", hrv["cv_score"]["good_z"] if hrv and hrv.get("cv_score") else None),
+        ("Dip", autonomic_depth["dip"].get("good_z") if autonomic_depth.get("dip") else None),
+        ("Entropy", autonomic_depth["entropy"].get("good_z") if autonomic_depth.get("entropy") else None),
+    ]
+    comp_pairs = [(lbl, gz) for lbl, gz in comp_candidates if gz is not None]
+    if comp_pairs:
+        comp_z = sum(g for _lbl, g in comp_pairs) / len(comp_pairs)
+        capped_by = None
+        if has_bad_guard and comp_z > -1.2:
+            comp_z = -1.2
+            capped_by = "guardrail"
+        elif q_now == "maladaptation" and comp_z > -1.0:
+            comp_z = -1.0
+            capped_by = "maladaptation"
+        elif has_warn_guard and comp_z > -0.5:
+            comp_z = -0.5
+            capped_by = "guardrail"
+        cmeta = _z_score_meta(comp_z)
+        composite = {
+            **cmeta,
+            "score100": int(round(cmeta["score10"] * 10)),
+            "n": len(comp_pairs),
+            "components": [lbl for lbl, _g in comp_pairs],
+            "capped_by": capped_by,
+        }
+    else:
+        composite = {
+            **_z_score_meta(None),
+            "score100": None,
+            "n": 0,
+            "components": [],
+            "capped_by": None,
+        }
+
     summary = {
         "status": status,
         "reason": reason,
         "quadrant": q_now,
         "verdict": verdict,
+        "composite": composite,
         "last_date": max(days_by_date).isoformat(),
         "day_count": len(days_by_date),
     }
@@ -1656,6 +1793,9 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
             "series": sleep_series,
             "latest": sleep_series[-1],
             "s7_min": int(round(sleep_m["s7"])),
+            "base_med_min": int(round(sleep_m["base_med"])) if sleep_m.get("base_med") is not None else None,
+            "s7_z": sleep_m.get("s7_z"),
+            **_z_score_meta(sleep_m.get("s7_z")),
             "eff_s7": round(sum(effs) / len(effs), 1) if effs else None,
             "awakenings_s7": round(sum(awaks) / len(awaks), 1) if awaks else None,
             "deep_pct_s7": round(sum(deep_sh) / len(deep_sh), 1) if deep_sh else None,
@@ -1682,6 +1822,9 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
             "d": steps_m["latest"]["d"],
             "s7": s7_steps,
             "avg28": avg28,
+            "base_med": int(round(steps_m["base_med"])) if steps_m.get("base_med") is not None else None,
+            "s7_z": steps_m.get("s7_z"),
+            **_z_score_meta(steps_m.get("s7_z")),
         }
 
     sorted_dates = sorted(days_by_date)
@@ -2809,7 +2952,10 @@ def notes(m, cats, sessions, has_fitbit=False):
                                        "28-day Smallest Worthwhile Change band (±0.5 SD), and "
                                        "paired with 7-day lnRMSSD CV (Plews / Buchheit / Altini) "
                                        "to separate adapting, acute-load, overreaching, and "
-                                       "maladaptation without a black-box readiness score."},
+                                       "maladaptation. Every physiological measure is also "
+                                       "standardized to a directional z-score (+σ always better, "
+                                       "0σ = your 28-day baseline, ≥ +1.0σ = Great) and an "
+                                       "invertible 0–10 score (6 + 2·z) with no hidden weights."},
             {"k": "Autonomic depth", "v": "Non-REM HR dip % compares sleeping NREM heart rate "
                                           "against daytime RHR (healthy dip ≥10%). Shannon entropy "
                                           "measures beat-interval pattern complexity relative to "
@@ -2944,7 +3090,7 @@ def main():
 
     report = build(records, weights, customs, builtins, meas=meas, fitbit=fitbit)
     with open("report.json", "w") as f:
-        json.dump(report, f, separators=(",", ":"))
+        json.dump(report, f, separators=(",", ":"), allow_nan=False)
     print("report.json written — %d sessions, %d sets, %d exercises"
           % (report["meta"]["sessions"], report["meta"]["sets"],
              report["meta"]["exercises"]))
