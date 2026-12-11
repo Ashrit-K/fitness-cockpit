@@ -1542,10 +1542,48 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
             parts.append("flagged: " + ", ".join(flagged))
         reason = " · ".join(parts) if parts else "within personal 28d band"
 
+    q_now = hrv.get("quadrant") if hrv else "calibrating"
+    if status == "calibrating":
+        verdict = {
+            "level": "calibrating",
+            "title": "Building your baseline",
+            "text": "Need at least 7 nights to establish your personal HRV and RHR ranges.",
+        }
+    elif status == "watch" or q_now == "maladaptation":
+        flagged = [g["label"] for g in guardrails.values() if g and g["flag"] != "ok"]
+        if flagged:
+            v_txt = "Flagged overnight vitals (%s) alongside %s. Favor rest and sleep." % (", ".join(flagged), reason)
+        else:
+            v_txt = "Autonomic markers show sustained strain (%s). Favor a light day or extra rest." % reason
+        verdict = {"level": "recover", "title": "Prioritize recovery", "text": v_txt}
+    elif status == "strained" or q_now in ("overreaching", "acute-load"):
+        v_txt = "Elevated autonomic strain (%s). Keep intensity controlled and watch recovery." % reason
+        verdict = {"level": "easy", "title": "Manage training load", "text": v_txt}
+    elif hrv and hrv.get("baseline_ready") and q_now == "adapting" and (
+        hrv.get("swc_low_ms") is None or (hrv.get("s7_geo_ms") or hrv["s7"]) >= hrv["swc_low_ms"]
+    ) and (not rhr or not rhr.get("baseline_ready") or rhr["s7"] <= rhr["base_med"] + 0.5):
+        geo = hrv.get("s7_geo_ms") or hrv["s7"]
+        cv_s = " with steady day-to-day rhythm (CV %.1f%%)" % hrv["cv7"] if hrv.get("cv7") is not None else ""
+        rhr_s = (" and resting HR is %.1f bpm (%+.1f vs normal)" % (rhr["s7"], rhr["s7"] - rhr["base_med"])
+                 if rhr and rhr.get("baseline_ready") else "")
+        verdict = {
+            "level": "push",
+            "title": "Ready to push",
+            "text": "HRV (%.1f ms) sits cleanly in your sweet spot%s%s. All overnight vitals look normal." % (
+                geo, cv_s, rhr_s),
+        }
+    else:
+        verdict = {
+            "level": "steady",
+            "title": "Steady baseline",
+            "text": "Overnight HRV, resting HR, and vitals are inside your personal 28-day range.",
+        }
+
     summary = {
         "status": status,
         "reason": reason,
-        "quadrant": hrv.get("quadrant") if hrv else "calibrating",
+        "quadrant": q_now,
+        "verdict": verdict,
         "last_date": max(days_by_date).isoformat(),
         "day_count": len(days_by_date),
     }
@@ -1985,9 +2023,10 @@ def _ols_slope_per_week(pts):
 def detect_regime(weight_series, goal=None, now=None):
     """Classify current bodyweight regime ('cut', 'maintain', 'gain') from recent trend.
 
-    Uses a 28-day OLS linear slope (widening to 42d if weigh-ins are sparse) so
-    multi-day travel gaps never collapse the estimate into noisy 3-day water
-    swings. Deadband is ±0.15 kg/wk around maintenance.
+    Uses a 28-day OLS linear slope (widening to 42d if weigh-ins are sparse).
+    When no recent weigh-ins exist up to `now` (cron update date), the latest
+    logged weight is carried forward daily through `now` so long gaps naturally
+    reflect maintenance until a new scale reading arrives. Deadband: ±0.15 kg/wk.
     """
     if not weight_series or len(weight_series) < 2:
         return None
@@ -2003,24 +2042,34 @@ def detect_regime(weight_series, goal=None, now=None):
         return None
     pts.sort(key=lambda x: x[0])
 
-    last_d = pts[-1][0]
+    last_d, last_kg = pts[-1]
     ref_date = now if now is not None else last_d
-    stale_days = max(0, (ref_date - last_d).days)
-    stale = stale_days > 14
+    carried_days = max(0, (ref_date - last_d).days)
+    carried_forward = carried_days > 0
+    stale = carried_days > 14
 
-    win = [(d, kg) for d, kg in pts if d >= last_d - timedelta(days=27)]
+    eff_pts = list(pts)
+    if carried_days > 0:
+        for k in range(1, carried_days + 1):
+            eff_pts.append((last_d + timedelta(days=k), last_kg))
+
+    win_cut = ref_date - timedelta(days=27)
+    real_readings_28d = sum(1 for d, _ in pts if d >= win_cut)
+    win = [(d, kg) for d, kg in eff_pts if d >= win_cut]
     if len(win) < 4 or (win[-1][0] - win[0][0]).days < 10:
-        win = [(d, kg) for d, kg in pts if d >= last_d - timedelta(days=41)]
+        win = [(d, kg) for d, kg in eff_pts if d >= ref_date - timedelta(days=41)]
 
     n_readings = len(win)
     span_days = (win[-1][0] - win[0][0]).days if n_readings >= 2 else 0
     rate_28d = _ols_slope_per_week(win)
     anchor_kg = sum(kg for _, kg in win) / n_readings
-    smooth_kg = (goal or {}).get("smooth_kg") or smoothed_weight(weight_series) or win[-1][1]
+    smooth_kg = (goal or {}).get("smooth_kg") or smoothed_weight(weight_series) or last_kg
+    if carried_days >= 14:
+        smooth_kg = last_kg
     first_chunk = [kg for _, kg in win[:min(3, n_readings)]]
     delta_28d = smooth_kg - (sum(first_chunk) / len(first_chunk))
 
-    win14 = [(d, kg) for d, kg in pts if d >= last_d - timedelta(days=13)]
+    win14 = [(d, kg) for d, kg in eff_pts if d >= ref_date - timedelta(days=13)]
     rate_14d = (_ols_slope_per_week(win14)
                 if len(win14) >= 4 and (win14[-1][0] - win14[0][0]).days >= 8
                 else None)
@@ -2049,27 +2098,28 @@ def detect_regime(weight_series, goal=None, now=None):
             band_low, band_high, target = -0.15, 0.15, 0.0
             pace_status = "stable"
 
-        same_sign = rate_14d is None or (rate_14d * rate_val) > 0
-        if span_days >= 21 and n_readings >= 10 and (
-            (mode in ("cut", "gain") and abs(rate_val) >= 0.20 and same_sign)
-            or (mode == "maintain" and abs(rate_val) <= 0.10)
-        ):
-            confidence = "high"
-        elif span_days >= 14 and n_readings >= 6:
-            confidence = "moderate"
+        if carried_days >= 14 and mode == "maintain":
+            confidence = "assumed"
+            provisional = False
         else:
-            confidence = "low"
-        provisional = confidence == "low"
-
-    if stale:
-        confidence = "low"
-        provisional = True
+            same_sign = rate_14d is None or (rate_14d * rate_val) > 0
+            real_span = (pts[-1][0] - pts[0][0]).days
+            if span_days >= 21 and (real_readings_28d >= 10 or (carried_days == 0 and n_readings >= 10)) and (
+                (mode in ("cut", "gain") and abs(rate_val) >= 0.20 and same_sign)
+                or (mode == "maintain" and abs(rate_val) <= 0.10)
+            ):
+                confidence = "high"
+            elif span_days >= 14 and (real_readings_28d >= 6 or (real_span >= 14 and n_readings >= 6)):
+                confidence = "moderate"
+            else:
+                confidence = "low"
+            provisional = confidence == "low"
 
     pct_wk = round(100.0 * rate_val / smooth_kg, 2) if smooth_kg else None
     drift = round(smooth_kg - anchor_kg, 2) if smooth_kg else None
-    if stale:
-        summary = "Last weigh-in %dd ago (%s · %.1f kg) — log a weigh-in to refresh %s regime" % (
-            stale_days, "%d %s" % (last_d.day, MONTH_NAMES[last_d.month - 1]), smooth_kg, mode)
+    if confidence == "assumed":
+        summary = "Maintaining near %.1f kg (held from %d %s — assumed flat until next weigh-in)" % (
+            last_kg, last_d.day, MONTH_NAMES[last_d.month - 1])
     elif pace_status == "calibrating":
         summary = "Calibrating regime (%d weigh-ins over %dd)" % (n_readings, span_days)
     elif mode == "cut":
@@ -2087,9 +2137,13 @@ def detect_regime(weight_series, goal=None, now=None):
         "label": label,
         "confidence": confidence,
         "provisional": provisional,
-        "stale": stale,
-        "stale_days": stale_days,
+        "as_of": ref_date.isoformat(),
         "last_date": last_d.isoformat(),
+        "carried_forward": carried_forward,
+        "carried_days": carried_days,
+        "real_readings_28d": real_readings_28d,
+        "stale": stale,
+        "stale_days": carried_days,
         "rate_kg_wk": round(rate_val, 2),
         "rate_pct_wk": pct_wk,
         "rate_14d_kg_wk": round(rate_14d, 2) if rate_14d is not None else None,
@@ -2175,7 +2229,7 @@ def momentum_highlights(regime, goal, meas, comp, vol, watch, patterns, block, r
                 )
         elif mode == "maintain":
             drift = regime.get("drift_from_anchor_kg")
-            if drift is not None and abs(drift) <= 0.6 and win_d >= 14:
+            if drift is not None and abs(drift) <= 0.6 and win_d >= 14 and regime.get("real_readings_28d", 0) >= 4:
                 add_win(
                     "weight-maintain-steady", "body", "Body",
                     "Weight holding steady",
@@ -2740,11 +2794,12 @@ def notes(m, cats, sessions, has_fitbit=False):
         {"k": "Unilateral sets", "v": "A 1x8|8 entry is one set. The load is counted "
                                       "once, not twice."},
         {"k": "Regime detection", "v": "Bodyweight regime (cut, maintain, or gain) is "
-                                       "classified from the 28-day OLS weigh-in slope "
-                                       "(widened to 42d when sparse): ≤ −0.15 kg/wk is "
-                                       "cut, ±0.15 kg/wk is maintain, and ≥ +0.15 kg/wk "
-                                       "is gain. Momentum wins only trigger on moves "
-                                       "past each metric's noise floor or 28d baseline."},
+                                       "classified from the 28-day OLS weigh-in slope: "
+                                       "≤ −0.15 kg/wk is cut, ±0.15 kg/wk is maintain, "
+                                       "and ≥ +0.15 kg/wk is gain. In the absence of "
+                                       "recent weigh-ins, the last logged weight is "
+                                       "carried forward through the latest cron update "
+                                       "so long gaps naturally register as maintenance."},
     ]
     if has_fitbit:
         out.extend([

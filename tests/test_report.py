@@ -1226,14 +1226,47 @@ def test_momentum_attention_flags_genuine_watch_cues():
     assert "Daily movement dropping" in titles
 
 
-def test_detect_regime_marks_stale_weighins_provisional():
+def test_detect_regime_carries_forward_weight_to_cron_date():
     from datetime import date
-    s = _wt_series("2026-10-01", 26, 70.0, -0.45)  # ends 2026-10-26
-    reg = report.detect_regime(s, report.goal_block(s), now=date(2026, 12, 10))
-    assert reg["stale"] is True
-    assert reg["stale_days"] == 45
-    assert reg["provisional"] is True
-    assert "45d ago" in reg["summary"]
+    # Cut ends on 2026-10-26 at ~68.4 kg; 46 days later (2026-12-11) with no new weigh-ins,
+    # carrying forward the last weight yields steady Maintain (0.0 kg/wk, assumed)
+    s = _wt_series("2026-10-01", 26, 70.0, -0.45)
+    goal = report.goal_block(s)
+    reg_far = report.detect_regime(s, goal, now=date(2026, 12, 11))
+    assert reg_far["mode"] == "maintain"
+    assert reg_far["rate_kg_wk"] == 0.0
+    assert reg_far["carried_forward"] is True
+    assert reg_far["carried_days"] == 46
+    assert reg_far["confidence"] == "assumed"
+    assert reg_far["provisional"] is False
+    assert "held from 26 Oct" in reg_far["summary"]
+    # Carried-forward flat days must NOT fabricate a weight-maintain-steady Momentum win
+    mom = report.momentum_highlights(reg_far, goal, None, None, None, [], [], None, None, now=date(2026, 12, 11))
+    assert "weight-maintain-steady" not in {w["id"] for w in mom["all_wins"]}
+
+    # Only 3 days after the cut ends (2026-10-29) -> still Cut
+    reg_near = report.detect_regime(s, goal, now=date(2026, 10, 29))
+    assert reg_near["mode"] == "cut"
+    assert reg_near["carried_days"] == 3
+
+
+def test_recovery_verdict_translates_autonomic_state_to_plain_english():
+    # Adapting HRV (24 days ends on median 62 ms) + lower RHR -> push ("Ready to push")
+    ov_push = {i: {"rhr_bpm": 56 if i < 17 else 54} for i in range(24)}
+    r_push = report.recovery(_fitbit_days("2026-10-01", 24, ov_push), [], [], None, [])
+    assert r_push["summary"]["verdict"]["level"] == "push"
+    assert "Ready to push" in r_push["summary"]["verdict"]["title"]
+
+    # Acute-load (high CV swings) -> easy ("Manage training load")
+    ov_easy = {19: {"hrv_ms": 48.0}, 20: {"hrv_ms": 80.0}, 21: {"hrv_ms": 49.0},
+               22: {"hrv_ms": 79.0}, 23: {"hrv_ms": 50.0}, 24: {"hrv_ms": 77.0}}
+    r_easy = report.recovery(_fitbit_days("2026-10-01", 25, ov_easy), [], [], None, [])
+    assert r_easy["summary"]["verdict"]["level"] == "easy"
+
+    # Maladaptation (chronically depressed + flat CV) -> recover ("Prioritize recovery")
+    ov_rec = {i: {"hrv_ms": 45.0} for i in range(18, 25)}
+    r_rec = report.recovery(_fitbit_days("2026-10-01", 25, ov_rec), [], [], None, [])
+    assert r_rec["summary"]["verdict"]["level"] == "recover"
 
 
 def test_momentum_downranks_and_dates_stale_tape_wins():
