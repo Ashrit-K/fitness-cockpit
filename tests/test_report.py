@@ -1224,3 +1224,42 @@ def test_momentum_attention_flags_genuine_watch_cues():
     assert "Skin temp" in titles
     assert "overreaching" in titles
     assert "Daily movement dropping" in titles
+
+
+def test_detect_regime_marks_stale_weighins_provisional():
+    from datetime import date
+    s = _wt_series("2026-10-01", 26, 70.0, -0.45)  # ends 2026-10-26
+    reg = report.detect_regime(s, report.goal_block(s), now=date(2026, 12, 10))
+    assert reg["stale"] is True
+    assert reg["stale_days"] == 45
+    assert reg["provisional"] is True
+    assert "45d ago" in reg["summary"]
+
+
+def test_momentum_downranks_and_dates_stale_tape_wins():
+    from datetime import date
+    maint_s = _wt_series("2026-11-15", 26, 68.8, 0.0)
+    goal = report.goal_block(maint_s)
+    now_d = date(2026, 12, 11)
+    reg = report.detect_regime(maint_s, goal, now=now_d)
+    # 89-day-old tape drop (2026-09-13) alongside fresh HRV/RHR/Sleep wins
+    old_meas = report.measurements(meas("waist", ("2026-09-03", "34.0in"), ("2026-09-13", "33.0in")))
+    ov = {
+        i: {
+            "hrv_ms": 60.0 + (i % 4),
+            "rhr_bpm": 56 if i < 20 else 53,
+            "sleep_min": 470,
+            "sleep_efficiency": 95.0,
+            "sleep_asleep_spans": [[-30, 440]],
+        }
+        for i in range(25)
+    }
+    rec = report.recovery(_fitbit_days("2026-11-17", 25, ov), [], maint_s, None, [])
+    mom = report.momentum_highlights(reg, goal, old_meas, None, None, [], [], None, rec, now=now_d)
+    ids = [w["id"] for w in mom["all_wins"]]
+    assert "waist-drop" in ids and "rhr-drop" in ids and "sleep-sri" in ids
+    # Fresh RHR & Sleep wins must rank strictly ahead of 89-day-old waist drop
+    assert ids.index("rhr-drop") < ids.index("waist-drop")
+    assert ids.index("sleep-sri") < ids.index("waist-drop")
+    waist_win = next(w for w in mom["all_wins"] if w["id"] == "waist-drop")
+    assert "as of 13 Sep" in waist_win["detail"]

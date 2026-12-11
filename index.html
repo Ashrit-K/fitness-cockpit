@@ -1246,7 +1246,9 @@
     var pill = document.getElementById("regime-pill");
     pill.setAttribute("data-mode", reg.mode);
     txt("regime-mode", reg.label);
-    txt("regime-rate", reg.rate_kg_wk != null ? signed(reg.rate_kg_wk) + " kg/wk" : "");
+    txt("regime-rate", reg.stale && reg.last_date
+      ? "last " + shortDate(reg.last_date)
+      : (reg.rate_kg_wk != null ? signed(reg.rate_kg_wk) + " kg/wk" : ""));
 
     var titles = {
       cut: "Cutting phase",
@@ -1261,19 +1263,24 @@
       var g = D.goal || {};
       if (!g.smooth_kg) throw new Error("no weight");
       var rate = reg.rate_kg_wk;
-      var badge = { t: reg.label + " · " + (reg.pace_status || "").replace("-", " "), c: reg.pace_status === "aggressive" ? "warn" : (reg.pace_status === "on-track" || reg.pace_status === "stable" ? "good" : null) };
-      var note = "";
-      if (reg.mode === "cut") {
-        var toGoal = g.smooth_kg - g.high;
-        var eta = projectDate(g.latest_date, toGoal, rate < 0 ? rate : (st ? st.trend_kg_per_week : null));
-        note = signed(rate) + " kg/wk · " + (g.reached ? "at goal" : fmt1(Math.abs(toGoal)) + " kg to " + fmt1(g.high) + (eta ? " · ETA " + dateLabel(eta) : ""));
-      } else if (reg.mode === "maintain") {
-        var dr = reg.drift_from_anchor_kg;
-        note = "Anchor " + fmt1(reg.anchor_kg) + " kg (" + (dr != null ? signed(dr) + " kg" : "steady") + ")" +
-          (D.composition ? " · lean " + fmt1(D.composition.lean_kg) + " kg" : "");
+      var badge, note;
+      if (reg.stale) {
+        badge = { t: reg.stale_days + "d ago", c: "warn" };
+        note = "Last weigh-in " + shortDate(reg.last_date || g.latest_date) + " · log a weigh-in to update phase";
       } else {
-        note = signed(rate) + " kg/wk (target +0.15 to +0.35)" +
-          (reg.delta_28d_kg != null ? " · " + signed(reg.delta_28d_kg) + " kg in " + reg.window_days + "d" : "");
+        badge = { t: reg.label + " · " + (reg.pace_status || "").replace("-", " "), c: reg.pace_status === "aggressive" ? "warn" : (reg.pace_status === "on-track" || reg.pace_status === "stable" ? "good" : null) };
+        if (reg.mode === "cut") {
+          var toGoal = g.smooth_kg - g.high;
+          var eta = projectDate(g.latest_date, toGoal, rate < 0 ? rate : (st ? st.trend_kg_per_week : null));
+          note = signed(rate) + " kg/wk · " + (g.reached ? "at goal" : fmt1(Math.abs(toGoal)) + " kg to " + fmt1(g.high) + (eta ? " · ETA " + dateLabel(eta) : ""));
+        } else if (reg.mode === "maintain") {
+          var dr = reg.drift_from_anchor_kg;
+          note = "Anchor " + fmt1(reg.anchor_kg) + " kg (" + (dr != null ? signed(dr) + " kg" : "steady") + ")" +
+            (D.composition ? " · lean " + fmt1(D.composition.lean_kg) + " kg" : "");
+        } else {
+          note = signed(rate) + " kg/wk (target +0.15 to +0.35)" +
+            (reg.delta_28d_kg != null ? " · " + signed(reg.delta_28d_kg) + " kg in " + reg.window_days + "d" : "");
+        }
       }
       heroCard("hero-body", "Body weight", badge, fmt1(g.smooth_kg), "kg", null, note);
       txt("chip-body", fmt1(g.smooth_kg) + " kg");
@@ -1331,7 +1338,7 @@
         noteBits.push((stSteps.s7 / 1000).toFixed(1) + "k steps" +
           (drift != null ? " (" + (drift >= 0 ? "+" : "−") + Math.abs(drift).toFixed(0) + "%)" : ""));
       }
-      var badge = { t: w.sessions[last] + (expect ? "/" + expect : "") + " sess", c: partial ? null : "good" };
+      var badge = { t: w.sessions[last] + (expect > 0 && expect <= 7 ? "/" + expect : "") + " sess", c: partial ? null : "good" };
       heroCard("hero-train", "Sets this week", badge, w.performed[last], "sets", null, noteBits.join(" · "));
       txt("chip-training", w.performed[last] + " sets");
       txt("chip-activity", stSteps ? (stSteps.s7 / 1000).toFixed(1) + "k/d" : "—");
@@ -2090,8 +2097,8 @@
       s.appendChild(el("rect", { x: 2, y: tY, width: W - 4, height: tH, rx: 3, fill: "var(--grid)" }));
       s.appendChild(el("rect", { x: TX(lm.mav_low), y: tY, width: TX(lm.mav_high) - TX(lm.mav_low), height: tH, fill: "var(--good)", "fill-opacity": 0.3 }));
       if (now > 0) s.appendChild(el("rect", { x: 2, y: tY, width: Math.max(TX(now) - 2, 2), height: tH, rx: 3, fill: col }));
-      s.appendChild(el("text", { x: TX(lm.mev), y: H - 1, class: "tick", "text-anchor": "middle" }, "MEV " + lm.mev));
-      s.appendChild(el("text", { x: TX(lm.mrv), y: H - 1, class: "tick", "text-anchor": "middle" }, "MRV " + lm.mrv));
+      s.appendChild(el("text", { x: TX(lm.mev), y: H - 1, class: "tick", "text-anchor": lm.mev <= 2 ? "start" : "middle" }, "MEV " + lm.mev));
+      s.appendChild(el("text", { x: Math.min(W - 2, TX(lm.mrv)), y: H - 1, class: "tick", "text-anchor": TX(lm.mrv) > W - 26 ? "end" : "middle" }, "MRV " + lm.mrv));
       box.appendChild(s); host.appendChild(box);
     });
   }
@@ -2449,6 +2456,9 @@
       s.appendChild(el("line", { x1: L, x2: W - R, y1: Yr(v), y2: Yr(v), class: v === 0 ? "baseline" : "gridline" }));
       s.appendChild(el("text", { x: L - 6, y: Yr(v) + 3.5, class: "tick", "text-anchor": "end" }, signed(v)));
     });
+    if (!rates.length) {
+      s.appendChild(el("text", { x: L + pw / 2, y: T + ph / 2 - 4, class: "tick", "text-anchor": "middle" }, "no recent weekly weigh-in pairs"));
+    }
     weeks.forEach(function (w, i) {
       if (w.weight_rate_kg == null) return;
       var fill = mode === "cut" ? (w.weight_rate_kg > 0 ? "var(--bad)" : "var(--good)")
@@ -2493,7 +2503,7 @@
     legend("legend-cardio", [{ l: "Strength avg HR", c: "var(--series-1)" }, { l: "Incline finisher avg HR", c: "var(--series-3)" }]);
 
     var both = st.length > 0 && fn.length > 0;
-    var W = 540, L = 40, R = 12, T = 16, MID = 22, B = 24;
+    var W = 540, L = 40, R = 12, T = 16, MID = 36, B = 24;
     var ph = 86, H = both ? T + ph + MID + ph + B : T + 160 + B;
     var s = svg("v1-cardio", W, H), pw = W - L - R;
     function drawBars(rows, topY, hPanel, title, col, meanHr, isFin) {

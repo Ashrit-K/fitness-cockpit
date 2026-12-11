@@ -1982,7 +1982,7 @@ def _ols_slope_per_week(pts):
     return (sxy / sxx) * 7.0
 
 
-def detect_regime(weight_series, goal=None):
+def detect_regime(weight_series, goal=None, now=None):
     """Classify current bodyweight regime ('cut', 'maintain', 'gain') from recent trend.
 
     Uses a 28-day OLS linear slope (widening to 42d if weigh-ins are sparse) so
@@ -2004,6 +2004,10 @@ def detect_regime(weight_series, goal=None):
     pts.sort(key=lambda x: x[0])
 
     last_d = pts[-1][0]
+    ref_date = now if now is not None else last_d
+    stale_days = max(0, (ref_date - last_d).days)
+    stale = stale_days > 14
+
     win = [(d, kg) for d, kg in pts if d >= last_d - timedelta(days=27)]
     if len(win) < 4 or (win[-1][0] - win[0][0]).days < 10:
         win = [(d, kg) for d, kg in pts if d >= last_d - timedelta(days=41)]
@@ -2057,9 +2061,16 @@ def detect_regime(weight_series, goal=None):
             confidence = "low"
         provisional = confidence == "low"
 
+    if stale:
+        confidence = "low"
+        provisional = True
+
     pct_wk = round(100.0 * rate_val / smooth_kg, 2) if smooth_kg else None
     drift = round(smooth_kg - anchor_kg, 2) if smooth_kg else None
-    if pace_status == "calibrating":
+    if stale:
+        summary = "Last weigh-in %dd ago (%s · %.1f kg) — log a weigh-in to refresh %s regime" % (
+            stale_days, "%d %s" % (last_d.day, MONTH_NAMES[last_d.month - 1]), smooth_kg, mode)
+    elif pace_status == "calibrating":
         summary = "Calibrating regime (%d weigh-ins over %dd)" % (n_readings, span_days)
     elif mode == "cut":
         summary = "Losing %.2f kg/wk (%+.2f%% BW/wk) over %dd — %s" % (
@@ -2076,6 +2087,9 @@ def detect_regime(weight_series, goal=None):
         "label": label,
         "confidence": confidence,
         "provisional": provisional,
+        "stale": stale,
+        "stale_days": stale_days,
+        "last_date": last_d.isoformat(),
         "rate_kg_wk": round(rate_val, 2),
         "rate_pct_wk": pct_wk,
         "rate_14d_kg_wk": round(rate_14d, 2) if rate_14d is not None else None,
@@ -2092,7 +2106,7 @@ def detect_regime(weight_series, goal=None):
     }
 
 
-def momentum_highlights(regime, goal, meas, comp, vol, watch, patterns, block, rec):
+def momentum_highlights(regime, goal, meas, comp, vol, watch, patterns, block, rec, now=None):
     """Extract noise-floor-validated positive trends ('wins') and watch cues ('attention').
 
     Every win requires a real shift past the domain's noise floor or personal
@@ -2101,6 +2115,18 @@ def momentum_highlights(regime, goal, meas, comp, vol, watch, patterns, block, r
     mode = (regime or {}).get("mode", "maintain")
     candidates = []
     attention = []
+
+    def _stale_tape_meta(iso_str):
+        if now is None or not iso_str:
+            return 0, ""
+        try:
+            d = datetime.fromisoformat(str(iso_str)[:10]).date()
+        except ValueError:
+            return 0, ""
+        age = max(0, (now - d).days)
+        if age > 35:
+            return 25, " · as of %d %s" % (d.day, MONTH_NAMES[d.month - 1])
+        return 0, ""
 
     def add_win(wid, domain, tag, title, metric, detail, score):
         candidates.append({
@@ -2181,12 +2207,13 @@ def momentum_highlights(regime, goal, meas, comp, vol, watch, patterns, block, r
     rows_by_k = {r["key"]: r for r in ((meas or {}).get("rows") or [])}
     waist = rows_by_k.get("waist")
     if waist and waist.get("change_in") is not None and not waist.get("flat") and waist["change_in"] < 0:
+        pen, dated = _stale_tape_meta(waist.get("d"))
         add_win(
             "waist-drop", "body", "Tape",
             "Waist down %.2f in" % abs(waist["change_in"]),
             "%.2f in" % waist["in"],
-            "Past ±%.2f in tape noise over %dd" % ((meas or {}).get("noise_in") or 0.25, waist.get("days") or 0),
-            95 if mode in ("cut", "maintain") else 78,
+            "Past ±%.2f in tape noise over %dd%s" % ((meas or {}).get("noise_in") or 0.25, waist.get("days") or 0, dated),
+            (95 if mode in ("cut", "maintain") else 78) - pen,
         )
 
     ratios_list = (meas or {}).get("ratios") or []
@@ -2195,22 +2222,24 @@ def momentum_highlights(regime, goal, meas, comp, vol, watch, patterns, block, r
     if improving_ratios:
         improving_ratios.sort(key=lambda r: pref_ratios.index(r["key"]) if r["key"] in pref_ratios else 99)
         best_r = improving_ratios[0]
+        pen, dated = _stale_tape_meta(best_r.get("d"))
         add_win(
             "ratio-improving", "body", "Shape",
             "%s improving" % best_r["label"],
             "%.2f" % best_r["latest"],
-            "%+.3f over %dd · past noise floor" % (best_r["change"], best_r.get("days") or 0),
-            86,
+            "%+.3f over %dd · past noise floor%s" % (best_r["change"], best_r.get("days") or 0, dated),
+            86 - pen,
         )
 
     if comp and comp.get("change") is not None and not comp.get("flat") and comp["change"] < 0:
+        pen, dated = _stale_tape_meta(comp.get("d"))
         add_win(
             "bodyfat-down", "body", "Comp",
             "Body fat trending down",
             "%.1f%%" % comp["bodyfat"],
-            "%+.1f%% over %dd · holding %.1f kg lean" % (
-                comp["change"], comp.get("days") or 0, comp.get("lean_kg") or 0.0),
-            88 if mode in ("cut", "maintain") else 75,
+            "%+.1f%% over %dd · holding %.1f kg lean%s" % (
+                comp["change"], comp.get("days") or 0, comp.get("lean_kg") or 0.0, dated),
+            (88 if mode in ("cut", "maintain") else 75) - pen,
         )
 
     if mode in ("gain", "maintain"):
@@ -2219,12 +2248,13 @@ def momentum_highlights(regime, goal, meas, comp, vol, watch, patterns, block, r
             for site_k in ("shoulders", "chest", "biceps"):
                 sr = rows_by_k.get(site_k)
                 if sr and sr.get("change_in") is not None and not sr.get("flat") and sr["change_in"] > 0:
+                    pen, dated = _stale_tape_meta(sr.get("d"))
                     add_win(
                         "upper-tape-up", "body", "Tape",
                         "%s up +%.2f in" % (sr["label"], sr["change_in"]),
                         "%.2f in" % sr["in"],
-                        "Measured gain while waist stayed steady over %dd" % (sr.get("days") or 0),
-                        87,
+                        "Measured gain while waist stayed steady over %dd%s" % (sr.get("days") or 0, dated),
+                        87 - pen,
                     )
                     break
 
@@ -2796,8 +2826,8 @@ def build(records, weights, customs, builtins, now=None, meas=None, fitbit=None)
 
     meas_out = measurements(meas)
     comp_out = composition(meas, goal.get("smooth_kg"))
-    reg = detect_regime(series, goal)
-    mom = momentum_highlights(reg, goal, meas_out, comp_out, vol, watch, pats, block, rec)
+    reg = detect_regime(series, goal, now=now)
+    mom = momentum_highlights(reg, goal, meas_out, comp_out, vol, watch, pats, block, rec, now=now)
 
     return {
         "updated_at": datetime.now(timezone.utc).isoformat(),
