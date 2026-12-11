@@ -4,7 +4,7 @@ Instructions for AI coding agents working in `/Users/ashrit/dev/weight-tracker` 
 
 ## Project Overview
 
-`fitness-cockpit` is a static, zero-framework personal training, body-composition, and recovery instrument panel rebuilt three times daily (`09:30`, `15:00`, `19:00 IST`) by GitHub Actions. It joins Liftosaur strength/bodyweight/tape logs with Fitbit Air physiology/sleep/NEAT telemetry from Google Health API v4, bundles the computed report into a PIN-encrypted `report.enc`, and renders every figure client-side in vanilla SVG inside a single hand-maintained `index.html`.
+`fitness-cockpit` is a static, zero-framework personal training, body-composition, and recovery instrument panel rebuilt every 6 hours (`09:00`, `15:00`, `21:00`, `03:00 IST`) by GitHub Actions. It joins Liftosaur strength/bodyweight/tape logs with Fitbit Air physiology/sleep/NEAT telemetry from Google Health API v4, automatically classifies bodyweight regime (`cut` / `maintain` / `gain`), bundles the computed report into a PIN-encrypted `report.enc`, and renders client-side in vanilla SVG across a progressive-disclosure `v1` (`index.html`) and preserved classic `v0` (`v0.html`).
 
 ## Architecture & File Map
 
@@ -20,7 +20,8 @@ Each pipeline stage reads JSON files and writes JSON files so stages run indepen
 | `chart.py`, `volume.py` | Legacy matplotlib chart generators + `stats.json` (dense-window cut trend & target rate) |
 | `report.py` | Pure-functional stdlib analytics engine (`build()` takes data dicts and returns one dict; tests never touch disk) → `report.json` |
 | `crypto_store.py` | PBKDF2-SHA256 (`600,000` iterations) + AES-256-GCM (`cryptography` `AESGCM`) bundling `{report, stats}` → `report.enc` and `fitbit.json` → `fitbit.enc`, byte-compatible with browser Web Crypto `crypto.subtle` |
-| `index.html` | Hand-maintained dark/light instrument panel, vanilla SVG figures, native `<dialog>` numeric PIN unlock flow |
+| `index.html` | **v1** progressive-disclosure instrument panel: auto-hiding compact header with `v1 \| v0` switcher, dynamic regime pill, 4 regime-adaptive hero cards, evidence-based Momentum wins strip, conditional attention bar, 4 focused domain tabs (`Body & Phase`, `Recovery & Sleep`, `Training`, `Activity & Cardio`), and collapsed `<details>` deep-dive drawers |
+| `v0.html` | Preserved classic full-scroll **v0** dashboard with top-rail `v1 \| v0` switcher (shares `tl-pin` and `tl-theme` `localStorage` with `index.html`) |
 | `.github/workflows/update.yml` | Scheduled + manual CI pipeline (decrypt cache → fetch → build → `pytest` → encrypt & publish) |
 | `tests/` | Unit tests (`test_report.py`, `test_fitbit.py`, `test_crypto.py`, `test_volume.py`, etc.) |
 | `fetch_nutrition.py`, `data/nutrition.json`, `scripts/pull_nutrition.sh`, `scripts/com.ashrit.weight-tracker.nutrition.plist` | **Local-only** untracked MyFitnessPal Chrome-cookie pull. Never stage or commit these to the public repo. |
@@ -41,6 +42,8 @@ Each pipeline stage reads JSON files and writes JSON files so stages run indepen
   - Headline weight is a 7-day Gaussian-smoothed estimate against `GOAL_KG = 64.0`; re-weighs within 15 minutes replace rather than average.
   - Tape readings carry a `±0.25 in` noise floor propagated through all shape ratios (`da/b + a·db/b²`); moves inside the noise band are reported `flat`, never as progress. Do not invent targets lacking evidence (`shoulder_chest`, `shoulder_hip` stay targetless).
   - Recovery/autonomic metrics compare against a **strictly-prior 28-day personal baseline** (today excluded from its own baseline). Never add black-box 0–100 readiness scores.
+  - **Automatic regime detection (`detect_regime` in `report.py`):** 28-day OLS weigh-in slope (widened to 42d when sparse) classifies `cut` (`≤ -0.15 kg/wk`), `maintain` (`±0.15 kg/wk`), or `gain` (`≥ +0.15 kg/wk`) with confidence/pace status, adapting `v1` hero cards, trajectories, weekly rate coloring, and strength framing automatically.
+  - **Dynamic Momentum & Attention (`momentum_highlights` in `report.py`):** Surfaces noise-floor-validated positive trends across Body, Tape/Comp, Recovery, Sleep, Strength, and Cardio (max 2 per domain in top 6 for balance; never fires on flat tape or sub-noise moves) alongside a deterministic watch-cue list (`attention`).
   - **Six Fitbit Air sports-science measures in `report.py` / `index.html`:**
     1. **Plews / Buchheit / Altini HRV:** `lnRMSSD` 7-day rolling mean (`s7_geo_ms`) against 28-day Smallest Worthwhile Change (`SWC = ±0.5 SD`), paired with 7-day `lnRMSSD_CV` (`cv7`) and 4-state quadrant (`adapting`, `acute-load`, `overreaching`, `maladaptation`).
     2. **Autonomic depth:** Nocturnal non-REM HR dip % (`(rhr - non_rem_hr) / rhr`), HRV Shannon entropy (`hrv_entropy`, downward-only guardrail), and deep-sleep RMSSD (`hrv_deep_ms` + delta vs. all-night).
@@ -92,8 +95,10 @@ Each pipeline stage reads JSON files and writes JSON files so stages run indepen
   # 1. Full unit test suite
   .venv/bin/python -m pytest tests/ -q
 
-  # 2. Check embedded JS syntax in index.html
-  .venv/bin/python -c 'import re; m=re.search(r"<script>(.*)</script>", open("index.html").read(), re.S); open("/tmp/fc.js","w").write(m.group(1))' && node --check /tmp/fc.js && rm -f /tmp/fc.js
+  # 2. Check embedded JS syntax in index.html and v0.html
+  for f in index.html v0.html; do
+    .venv/bin/python -c "import re; m=re.search(r'<script>(.*)</script>', open('$f').read(), re.S); open('/tmp/fc.js','w').write(m.group(1))" && node --check /tmp/fc.js
+  done && rm -f /tmp/fc.js
   ```
 - If changing `crypto_store.py` or `decryptEnvelope()` in `index.html`, also run a Python → Node `crypto.webcrypto.subtle` decrypt round-trip test.
 - Local preview: `python3 -m http.server 8000` and open `http://localhost:8000` (auto-detects `report.enc`; falls back to `report.json` if `report.enc` is absent).

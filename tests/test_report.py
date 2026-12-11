@@ -1090,3 +1090,137 @@ def test_nadir_neat_and_cardio_matching():
     assert ses_rec["session_azm"] == 40
     assert ses_rec["finisher_hr"] == 132.0
     assert ses_rec["finisher_km"] == 1.8
+
+
+# ------------------------------------------------------- regime & momentum
+
+def _wt_series(start_iso, n_days, start_kg, kg_per_wk, skip=()):
+    from datetime import date, timedelta
+    d0 = date.fromisoformat(start_iso)
+    out = []
+    for i in range(n_days):
+        if i in skip:
+            continue
+        d = (d0 + timedelta(days=i)).isoformat()
+        kg = round(start_kg + kg_per_wk * (i / 7.0), 2)
+        out.append({"d": d, "kg": kg})
+    return out
+
+
+def test_detect_regime_identifies_cut_maintain_gain_and_sparse_provisional():
+    # Steady cut (-0.45 kg/wk) even with a 4-day travel gap in the middle
+    cut_s = _wt_series("2026-11-01", 28, 70.0, -0.45, skip=(12, 13, 14, 15))
+    r_cut = report.detect_regime(cut_s, report.goal_block(cut_s))
+    assert r_cut["mode"] == "cut"
+    assert r_cut["pace_status"] == "on-track"
+    assert r_cut["confidence"] == "high"
+    assert r_cut["rate_kg_wk"] == pytest.approx(-0.45, abs=0.03)
+
+    # Aggressive cut (< -0.70 kg/wk)
+    fast_cut = _wt_series("2026-11-01", 28, 70.0, -0.95)
+    r_fast = report.detect_regime(fast_cut, report.goal_block(fast_cut))
+    assert r_fast["mode"] == "cut"
+    assert r_fast["pace_status"] == "aggressive"
+
+    # Maintain (within ±0.15 kg/wk)
+    maint_s = _wt_series("2026-11-01", 28, 66.0, 0.03)
+    r_maint = report.detect_regime(maint_s, report.goal_block(maint_s))
+    assert r_maint["mode"] == "maintain"
+    assert r_maint["pace_status"] == "stable"
+    assert r_maint["confidence"] == "high"
+
+    # Controlled lean gain (+0.25 kg/wk)
+    gain_s = _wt_series("2026-11-01", 28, 66.0, 0.25)
+    r_gain = report.detect_regime(gain_s, report.goal_block(gain_s))
+    assert r_gain["mode"] == "gain"
+    assert r_gain["pace_status"] == "on-track"
+    assert r_gain["confidence"] == "high"
+
+    # Aggressive bulk (> +0.35 kg/wk)
+    dirty_s = _wt_series("2026-11-01", 28, 66.0, 0.55)
+    assert report.detect_regime(dirty_s, report.goal_block(dirty_s))["pace_status"] == "aggressive"
+
+    # Sparse (<3 readings over <7 days) -> provisional calibrating
+    sparse = [{"d": "2026-11-01", "kg": 70.0}, {"d": "2026-11-04", "kg": 69.2}]
+    r_sp = report.detect_regime(sparse, report.goal_block(sparse))
+    assert r_sp["provisional"] is True
+    assert r_sp["pace_status"] == "calibrating"
+    assert report.detect_regime([], None) is None
+
+
+def test_momentum_highlights_surfaces_verified_wins_and_respects_noise_floors():
+    cut_s = _wt_series("2026-11-01", 28, 70.0, -0.45)
+    goal = report.goal_block(cut_s)
+    reg = report.detect_regime(cut_s, goal)
+
+    # Real waist drop (-0.50 in > 0.25 in noise) vs flat waist (-0.10 in inside noise)
+    meas_drop = report.measurements(meas("waist", ("2026-11-10", "34.0in"), ("2026-11-28", "33.5in")))
+    meas_flat = report.measurements(meas("waist", ("2026-11-10", "34.0in"), ("2026-11-28", "33.9in")))
+
+    # Strong recovery + sleep + NEAT signals
+    ov = {
+        i: {
+            "hrv_ms": 60.0 + (i % 4),
+            "rhr_bpm": 56 if i < 20 else 53,
+            "non_rem_hr_bpm": 48 if i < 20 else 46,
+            "sleep_min": 470,
+            "sleep_efficiency": 95.0,
+            "sleep_asleep_spans": [[-30, 440]],
+            "steps": 9500,
+            "azm": 40,
+            "azm_fat_burn": 25,
+            "azm_cardio": 12,
+            "azm_peak": 3,
+        }
+        for i in range(28)
+    }
+    rec = report.recovery(_fitbit_days("2026-11-01", 28, ov), [], cut_s, None, [])
+    watch = [
+        {"name": "Incline Press", "now": 95.0, "base": 90.0, "delta_pct": 5.6, "days": 4},
+        {"name": "Pull Up", "now": 88.0, "base": 88.0, "delta_pct": 0.0, "days": 4},
+        {"name": "Romanian Deadlift", "now": 130.0, "base": 131.0, "delta_pct": -0.8, "days": 4},
+    ]
+
+    mom_drop = report.momentum_highlights(reg, goal, meas_drop, None, None, watch, [], None, rec)
+    win_ids = {w["id"] for w in mom_drop["all_wins"]}
+    assert "waist-drop" in win_ids
+    assert "weight-cut-drop" in win_ids
+    assert "rhr-drop" in win_ids
+    assert "sleep-sri" in win_ids
+    assert "strength-pr" in win_ids
+    assert "strength-holding-cut" in win_ids
+    # Diversity cap: <= 6 top wins, at most 2 per domain
+    assert len(mom_drop["wins"]) <= 6
+    from collections import Counter
+    counts = Counter(w["domain"] for w in mom_drop["wins"])
+    assert max(counts.values()) <= 2
+
+    # Flat waist move inside ±0.25 in noise floor MUST NOT generate a waist-drop win
+    mom_flat = report.momentum_highlights(reg, goal, meas_flat, None, None, watch, [], None, rec)
+    assert "waist-drop" not in {w["id"] for w in mom_flat["all_wins"]}
+
+
+def test_momentum_attention_flags_genuine_watch_cues():
+    # Steady baseline -> empty attention list
+    maint_s = _wt_series("2026-11-01", 28, 66.0, 0.0)
+    goal_ok = report.goal_block(maint_s)
+    reg_ok = report.detect_regime(maint_s, goal_ok)
+    ov_ok = {i: {"sleep_min": 450, "sleep_asleep_spans": [[-30, 420]], "steps": 9000} for i in range(25)}
+    rec_ok = report.recovery(_fitbit_days("2026-11-01", 25, ov_ok), [], maint_s, None, [])
+    mom_ok = report.momentum_highlights(reg_ok, goal_ok, None, None, None, [], [], None, rec_ok)
+    assert mom_ok["attention"] == []
+
+    # Aggressive cut + bad temp guardrail + overreaching HRV + NEAT drop <= -10%
+    fast_s = _wt_series("2026-11-01", 28, 70.0, -0.95)
+    reg_fast = report.detect_regime(fast_s, report.goal_block(fast_s))
+    ov_bad = {i: {"steps": 10000 if i < 18 else 7500, "sleep_min": 440} for i in range(25)}
+    for i, val in zip(range(19, 25), (38.0, 58.0, 36.0, 55.0, 35.0, 54.0)):
+        ov_bad[i]["hrv_ms"] = val
+    ov_bad[24]["skin_temp_delta_c"] = 0.95
+    rec_bad = report.recovery(_fitbit_days("2026-11-01", 25, ov_bad), [], fast_s, None, [])
+    mom_bad = report.momentum_highlights(reg_fast, report.goal_block(fast_s), None, None, None, [], [], None, rec_bad)
+    titles = " | ".join(a["title"] for a in mom_bad["attention"])
+    assert "Cut running aggressive" in titles
+    assert "Skin temp" in titles
+    assert "overreaching" in titles
+    assert "Daily movement dropping" in titles

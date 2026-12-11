@@ -1961,6 +1961,541 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
     }
 
 
+# ------------------------------------------------------- regime & momentum
+
+def _ols_slope_per_week(pts):
+    """Ordinary least-squares slope in kg/week over [(date, kg)] points."""
+    if len(pts) < 2:
+        return None
+    d0 = pts[0][0]
+    xs = [(d - d0).days for d, _ in pts]
+    ys = [kg for _, kg in pts]
+    if xs[-1] - xs[0] <= 0:
+        return None
+    n = len(xs)
+    mx = sum(xs) / n
+    my = sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx <= 0:
+        return None
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    return (sxy / sxx) * 7.0
+
+
+def detect_regime(weight_series, goal=None):
+    """Classify current bodyweight regime ('cut', 'maintain', 'gain') from recent trend.
+
+    Uses a 28-day OLS linear slope (widening to 42d if weigh-ins are sparse) so
+    multi-day travel gaps never collapse the estimate into noisy 3-day water
+    swings. Deadband is ±0.15 kg/wk around maintenance.
+    """
+    if not weight_series or len(weight_series) < 2:
+        return None
+    pts = []
+    for p in weight_series:
+        try:
+            d = datetime.fromisoformat(str(p["d"])[:10]).date()
+            kg = float(p["kg"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        pts.append((d, kg))
+    if len(pts) < 2:
+        return None
+    pts.sort(key=lambda x: x[0])
+
+    last_d = pts[-1][0]
+    win = [(d, kg) for d, kg in pts if d >= last_d - timedelta(days=27)]
+    if len(win) < 4 or (win[-1][0] - win[0][0]).days < 10:
+        win = [(d, kg) for d, kg in pts if d >= last_d - timedelta(days=41)]
+
+    n_readings = len(win)
+    span_days = (win[-1][0] - win[0][0]).days if n_readings >= 2 else 0
+    rate_28d = _ols_slope_per_week(win)
+    anchor_kg = sum(kg for _, kg in win) / n_readings
+    smooth_kg = (goal or {}).get("smooth_kg") or smoothed_weight(weight_series) or win[-1][1]
+    first_chunk = [kg for _, kg in win[:min(3, n_readings)]]
+    delta_28d = smooth_kg - (sum(first_chunk) / len(first_chunk))
+
+    win14 = [(d, kg) for d, kg in pts if d >= last_d - timedelta(days=13)]
+    rate_14d = (_ols_slope_per_week(win14)
+                if len(win14) >= 4 and (win14[-1][0] - win14[0][0]).days >= 8
+                else None)
+
+    if n_readings < 3 or span_days < 7 or rate_28d is None:
+        rate_val = rate_28d or 0.0
+        mode, label = "maintain", "Maintain"
+        band_low, band_high, target = -0.15, 0.15, 0.0
+        pace_status = "calibrating"
+        confidence = "low"
+        provisional = True
+    else:
+        rate_val = rate_28d
+        if rate_val <= -0.15:
+            mode, label = "cut", "Cut"
+            band_low, band_high, target = -0.70, -0.25, -0.45
+            pace_status = ("on-track" if -0.70 <= rate_val <= -0.25
+                           else "aggressive" if rate_val < -0.70 else "slow")
+        elif rate_val >= 0.15:
+            mode, label = "gain", "Gain"
+            band_low, band_high, target = 0.15, 0.35, 0.25
+            pace_status = ("on-track" if 0.15 <= rate_val <= 0.35
+                           else "aggressive" if rate_val > 0.35 else "slow")
+        else:
+            mode, label = "maintain", "Maintain"
+            band_low, band_high, target = -0.15, 0.15, 0.0
+            pace_status = "stable"
+
+        same_sign = rate_14d is None or (rate_14d * rate_val) > 0
+        if span_days >= 21 and n_readings >= 10 and (
+            (mode in ("cut", "gain") and abs(rate_val) >= 0.20 and same_sign)
+            or (mode == "maintain" and abs(rate_val) <= 0.10)
+        ):
+            confidence = "high"
+        elif span_days >= 14 and n_readings >= 6:
+            confidence = "moderate"
+        else:
+            confidence = "low"
+        provisional = confidence == "low"
+
+    pct_wk = round(100.0 * rate_val / smooth_kg, 2) if smooth_kg else None
+    drift = round(smooth_kg - anchor_kg, 2) if smooth_kg else None
+    if pace_status == "calibrating":
+        summary = "Calibrating regime (%d weigh-ins over %dd)" % (n_readings, span_days)
+    elif mode == "cut":
+        summary = "Losing %.2f kg/wk (%+.2f%% BW/wk) over %dd — %s" % (
+            abs(rate_val), pct_wk or 0.0, span_days, pace_status.replace("-", " "))
+    elif mode == "gain":
+        summary = "Gaining %.2f kg/wk (%+.2f%% BW/wk) over %dd — %s" % (
+            rate_val, pct_wk or 0.0, span_days, pace_status.replace("-", " "))
+    else:
+        summary = "Holding near %.1f kg (%+.2f kg/wk over %dd) — %s" % (
+            anchor_kg, rate_val, span_days, pace_status)
+
+    return {
+        "mode": mode,
+        "label": label,
+        "confidence": confidence,
+        "provisional": provisional,
+        "rate_kg_wk": round(rate_val, 2),
+        "rate_pct_wk": pct_wk,
+        "rate_14d_kg_wk": round(rate_14d, 2) if rate_14d is not None else None,
+        "window_days": span_days,
+        "readings": n_readings,
+        "anchor_kg": round(anchor_kg, 2),
+        "drift_from_anchor_kg": drift,
+        "delta_28d_kg": round(delta_28d, 2),
+        "band_low_kg_wk": band_low,
+        "band_high_kg_wk": band_high,
+        "target_kg_wk": target,
+        "pace_status": pace_status,
+        "summary": summary,
+    }
+
+
+def momentum_highlights(regime, goal, meas, comp, vol, watch, patterns, block, rec):
+    """Extract noise-floor-validated positive trends ('wins') and watch cues ('attention').
+
+    Every win requires a real shift past the domain's noise floor or personal
+    28-day baseline — never single-day water wobble or sub-noise tape wiggle.
+    """
+    mode = (regime or {}).get("mode", "maintain")
+    candidates = []
+    attention = []
+
+    def add_win(wid, domain, tag, title, metric, detail, score):
+        candidates.append({
+            "id": wid,
+            "domain": domain,
+            "tag": tag,
+            "title": title,
+            "metric": metric,
+            "detail": detail,
+            "score": score,
+        })
+
+    def add_attn(severity, domain, tag, title, metric, detail):
+        attention.append({
+            "severity": severity,
+            "domain": domain,
+            "tag": tag,
+            "title": title,
+            "metric": metric,
+            "detail": detail,
+        })
+
+    # 1. Body / Phase execution
+    if regime and not regime.get("provisional"):
+        rate = regime["rate_kg_wk"]
+        delta28 = regime["delta_28d_kg"]
+        win_d = regime["window_days"]
+        if mode == "cut":
+            if delta28 <= -0.5:
+                prog = (" · %.0f%% to %g kg goal" % (goal["progress_pct"], goal["high"])
+                        if goal and "progress_pct" in goal else "")
+                add_win(
+                    "weight-cut-drop", "body", "Body",
+                    "Weight down %.1f kg in %dd" % (abs(delta28), win_d),
+                    "%+.2f kg/wk" % rate,
+                    "Smoothed %.1f kg%s" % ((goal or {}).get("smooth_kg") or regime["anchor_kg"], prog),
+                    92 if regime["pace_status"] == "on-track" else 80,
+                )
+            elif goal and (goal.get("lost_kg") or 0) >= 1.0 and regime["pace_status"] == "on-track":
+                add_win(
+                    "weight-cut-pace", "body", "Body",
+                    "Cut pace locked in",
+                    "%+.2f kg/wk" % rate,
+                    "%.1f kg off peak · inside the −0.25 to −0.70 kg/wk band" % goal["lost_kg"],
+                    82,
+                )
+        elif mode == "maintain":
+            drift = regime.get("drift_from_anchor_kg")
+            if drift is not None and abs(drift) <= 0.6 and win_d >= 14:
+                add_win(
+                    "weight-maintain-steady", "body", "Body",
+                    "Weight holding steady",
+                    "%.1f kg" % ((goal or {}).get("smooth_kg") or regime["anchor_kg"]),
+                    "Within %+.1f kg of %.1f kg anchor over %dd" % (drift, regime["anchor_kg"], win_d),
+                    84,
+                )
+        elif mode == "gain":
+            if 0.12 <= rate <= 0.40:
+                add_win(
+                    "weight-gain-lean", "body", "Body",
+                    "Controlled lean surplus",
+                    "+%.2f kg/wk" % rate,
+                    "Inside the +0.15 to +0.35 kg/wk lean-bulk corridor",
+                    90,
+                )
+
+        if regime["pace_status"] == "aggressive":
+            if mode == "cut":
+                add_attn("warn", "body", "Body", "Cut running aggressive",
+                         "%+.2f kg/wk" % rate,
+                         "Faster than −0.70 kg/wk raises lean-mass and fatigue risk")
+            elif mode == "gain":
+                add_attn("warn", "body", "Body", "Surplus running fast",
+                         "+%.2f kg/wk" % rate,
+                         "Above +0.35 kg/wk increases fat-to-lean gain ratio")
+
+    # 2. Tape & Body Composition (strictly past ±0.25 in noise floor)
+    rows_by_k = {r["key"]: r for r in ((meas or {}).get("rows") or [])}
+    waist = rows_by_k.get("waist")
+    if waist and waist.get("change_in") is not None and not waist.get("flat") and waist["change_in"] < 0:
+        add_win(
+            "waist-drop", "body", "Tape",
+            "Waist down %.2f in" % abs(waist["change_in"]),
+            "%.2f in" % waist["in"],
+            "Past ±%.2f in tape noise over %dd" % ((meas or {}).get("noise_in") or 0.25, waist.get("days") or 0),
+            95 if mode in ("cut", "maintain") else 78,
+        )
+
+    ratios_list = (meas or {}).get("ratios") or []
+    pref_ratios = ["shoulder_waist", "waist_height", "chest_waist", "waist_hip"]
+    improving_ratios = [r for r in ratios_list if r.get("improving") and not r.get("flat")]
+    if improving_ratios:
+        improving_ratios.sort(key=lambda r: pref_ratios.index(r["key"]) if r["key"] in pref_ratios else 99)
+        best_r = improving_ratios[0]
+        add_win(
+            "ratio-improving", "body", "Shape",
+            "%s improving" % best_r["label"],
+            "%.2f" % best_r["latest"],
+            "%+.3f over %dd · past noise floor" % (best_r["change"], best_r.get("days") or 0),
+            86,
+        )
+
+    if comp and comp.get("change") is not None and not comp.get("flat") and comp["change"] < 0:
+        add_win(
+            "bodyfat-down", "body", "Comp",
+            "Body fat trending down",
+            "%.1f%%" % comp["bodyfat"],
+            "%+.1f%% over %dd · holding %.1f kg lean" % (
+                comp["change"], comp.get("days") or 0, comp.get("lean_kg") or 0.0),
+            88 if mode in ("cut", "maintain") else 75,
+        )
+
+    if mode in ("gain", "maintain"):
+        waist_ok = (not waist) or waist.get("flat") or (waist.get("change_in") or 0) <= 0
+        if waist_ok:
+            for site_k in ("shoulders", "chest", "biceps"):
+                sr = rows_by_k.get(site_k)
+                if sr and sr.get("change_in") is not None and not sr.get("flat") and sr["change_in"] > 0:
+                    add_win(
+                        "upper-tape-up", "body", "Tape",
+                        "%s up +%.2f in" % (sr["label"], sr["change_in"]),
+                        "%.2f in" % sr["in"],
+                        "Measured gain while waist stayed steady over %dd" % (sr.get("days") or 0),
+                        87,
+                    )
+                    break
+
+    # 3. Autonomic Recovery (Fitbit Air)
+    if rec:
+        hrv = rec.get("hrv")
+        if hrv and hrv.get("baseline_ready"):
+            q = hrv.get("quadrant")
+            geo = hrv.get("s7_geo_ms") or hrv.get("s7")
+            if q == "adapting" and (hrv.get("swc_low_ms") is None or geo >= hrv["swc_low_ms"]):
+                cv_txt = " · CV %.1f%%" % hrv["cv7"] if hrv.get("cv7") is not None else ""
+                above = hrv.get("swc_high_ms") is not None and geo >= hrv["swc_high_ms"] - 1.0
+                add_win(
+                    "hrv-adapting", "recovery", "Recovery",
+                    "HRV adapting above baseline" if above else "HRV steady & adapting",
+                    "%.1f ms" % geo,
+                    "7d lnRMSSD in SWC (%.0f–%.0f ms)%s" % (
+                        hrv.get("swc_low_ms") or 0, hrv.get("swc_high_ms") or 0, cv_txt),
+                    88 if above else 79,
+                )
+            elif q in ("overreaching", "maladaptation"):
+                sev = "bad" if q == "maladaptation" else "warn"
+                add_attn(sev, "recovery", "Recovery", "HRV signals %s" % q,
+                         "%.1f ms" % geo,
+                         "7d lnRMSSD below SWC (CV %.1f%%) — consider a light day or deload" % (hrv.get("cv7") or 0.0))
+
+        rhr = rec.get("rhr")
+        if rhr and rhr.get("baseline_ready") and rhr.get("base_med") is not None:
+            d_rhr = rhr["s7"] - rhr["base_med"]
+            if d_rhr <= -0.8:
+                add_win(
+                    "rhr-drop", "recovery", "Recovery",
+                    "Resting HR down %.1f bpm" % abs(d_rhr),
+                    "%.1f bpm" % rhr["s7"],
+                    "7d average below %.1f bpm 28d baseline" % rhr["base_med"],
+                    86,
+                )
+
+        ad = rec.get("autonomic_depth") or {}
+        dip = ad.get("dip")
+        if dip:
+            if dip.get("flag") in ("warn", "bad"):
+                add_attn(dip["flag"], "recovery", "Recovery", "Blunted overnight HR dip",
+                         "%.1f%%" % dip["latest"],
+                         "Non-REM HR dipped less than 8% below daytime RHR")
+            elif dip.get("s7") is not None and dip["s7"] >= 11.0:
+                base_txt = " vs %.1f%% 28d median" % dip["base_med"] if dip.get("base_med") is not None else ""
+                add_win(
+                    "hr-dip-strong", "recovery", "Recovery",
+                    "Deep nocturnal HR dip",
+                    "%.1f%%" % dip["s7"],
+                    "7d parasympathetic dip%s (target ≥10%%)" % base_txt,
+                    76,
+                )
+
+        ent = ad.get("entropy")
+        if ent and ent.get("flag") in ("warn", "bad"):
+            add_attn(ent["flag"], "recovery", "Recovery", "HRV entropy dropped",
+                     "%.2f bits" % ent["latest"],
+                     "Lower beat-interval complexity vs %.2f 28d median" % (ent.get("base_med") or 0.0))
+
+        dh = ad.get("deep_hrv")
+        if dh and dh.get("baseline_ready") and (dh.get("s7_z") or 0) >= 0.5:
+            add_win(
+                "deep-hrv-up", "recovery", "Recovery",
+                "Deep-sleep HRV elevated",
+                "%.1f ms" % dh["s7"],
+                "%+.1f ms vs all-night average (28d median %.1f ms)" % (
+                    dh.get("vs_all_ms") or 0.0, dh.get("base_med") or 0.0),
+                77,
+            )
+
+        # Guardrails attention
+        for g in (rec.get("guardrails") or {}).values():
+            if g and g.get("flag") in ("warn", "bad"):
+                add_attn(
+                    g["flag"], "recovery", "Guardrail",
+                    "%s outside baseline" % g["label"],
+                    "%s%s" % (g["latest"], g["unit"]),
+                    "28d median %s%s — watch for early illness or strain" % (
+                        g["base_med"] if g.get("base_med") is not None else "—", g["unit"]),
+                )
+
+        # 4. Sleep consistency & nadir
+        sl = rec.get("sleep")
+        if sl:
+            sri = sl.get("sri")
+            if sri and sri.get("latest") is not None:
+                if sri["latest"] >= 80.0:
+                    add_win(
+                        "sleep-sri", "sleep", "Sleep",
+                        "Consistent sleep schedule",
+                        "%.1f SRI" % sri["latest"],
+                        "14-day circadian regularity across %d paired nights" % sri["pairs"],
+                        85,
+                    )
+                elif sri["latest"] < 70.0:
+                    add_attn("warn", "sleep", "Sleep", "Sleep schedule irregular",
+                             "%.1f SRI" % sri["latest"],
+                             "Below 70 SRI over 14d — tighter wake times aid recovery")
+            if sl.get("s7_min") is not None:
+                if sl["s7_min"] >= 450 and (sl.get("eff_s7") is None or sl["eff_s7"] >= 90.0):
+                    h, m = divmod(int(round(sl["s7_min"])), 60)
+                    eff_t = " at %.1f%% efficiency" % sl["eff_s7"] if sl.get("eff_s7") is not None else ""
+                    add_win(
+                        "sleep-volume", "sleep", "Sleep",
+                        "Strong sleep volume",
+                        "%dh %02dm" % (h, m),
+                        "7-day average%s" % eff_t,
+                        81,
+                    )
+                elif sl["s7_min"] < 390:
+                    h, m = divmod(int(round(sl["s7_min"])), 60)
+                    add_attn("warn", "sleep", "Sleep", "Sleep debt accumulating",
+                             "%dh %02dm" % (h, m),
+                             "7-day average under 6h 30m — prioritize recovery")
+
+            nad = sl.get("nadir")
+            if nad:
+                latest_n = nad.get("latest") or {}
+                if (nad.get("early_share_14d") or 0) >= 60.0:
+                    add_win(
+                        "sleep-nadir-early", "sleep", "Sleep",
+                        "Early overnight HR recovery",
+                        "%.0f%% early" % nad["early_share_14d"],
+                        "Lowest sleep HR reached in first half across 14 nights",
+                        75,
+                    )
+                elif latest_n.get("curve") == "hammock" and (latest_n.get("nadir_pct") or 100) <= 45.0:
+                    add_win(
+                        "sleep-nadir-hammock", "sleep", "Sleep",
+                        "Textbook hammock sleep curve",
+                        "%.0f%% nadir" % latest_n["nadir_pct"],
+                        "Lowest HR (%.0f bpm) reached early in last night's sleep" % (
+                            latest_n.get("nadir_bpm") or 0),
+                        72,
+                    )
+
+        # 5. NEAT & Cardio
+        neat = rec.get("neat") or {}
+        st = neat.get("steps")
+        drift = neat.get("drift_pct")
+        if drift is not None and drift <= -10.0:
+            add_attn("warn", "cardio", "NEAT", "Daily movement dropping",
+                     "%+.1f%%" % drift,
+                     "7d steps (%s) down vs 28d avg (%s) — watch for NEAT compensation" % (
+                         _fmt(st["s7"]) if st else "—", _fmt(st["avg28"]) if st else "—"))
+        elif st:
+            if drift is not None and drift >= 5.0:
+                add_win(
+                    "steps-up", "cardio", "NEAT",
+                    "Daily steps trending up",
+                    "%s/d" % _fmt(st["s7"]),
+                    "%+.1f%% vs 28d average (%s/d)" % (drift, _fmt(st["avg28"])),
+                    80,
+                )
+            elif mode == "cut" and drift is not None and drift >= -5.0:
+                add_win(
+                    "neat-holding", "cardio", "NEAT",
+                    "NEAT holding steady in cut",
+                    "%s/d" % _fmt(st["s7"]),
+                    "%+.1f%% vs 28d avg — no deficit-induced step collapse" % drift,
+                    78,
+                )
+
+        azm7 = neat.get("azm_7d")
+        if azm7 is not None and azm7 >= 200:
+            az = neat.get("azm_zones_7d") or {}
+            z_txt = ("%d Z2 · %d Cardio/Peak" % (az.get("fat_burn", 0), az.get("cardio", 0) + az.get("peak", 0))
+                     if az else "Active Zone Minutes in the last 7 days")
+            add_win(
+                "azm-strong", "cardio", "Cardio",
+                "Strong weekly cardio volume",
+                "%d AZM" % azm7,
+                z_txt,
+                74,
+            )
+
+        cardio = rec.get("cardio") or {}
+        fin_s = ((cardio.get("finishers") or {}).get("series") or [])
+        effs = [x["hr_per_kmh"] for x in fin_s if x.get("hr_per_kmh") is not None]
+        if len(effs) >= 4:
+            rec_eff = sum(effs[-3:]) / 3.0
+            old_eff = sum(effs[:-3]) / len(effs[:-3])
+            if old_eff > 0 and (old_eff - rec_eff) / old_eff >= 0.03:
+                add_win(
+                    "cardio-eff", "cardio", "Cardio",
+                    "Incline-walk efficiency up",
+                    "%.1f bpm/kmh" % rec_eff,
+                    "Lower HR per unit pace vs %.1f earlier finishers" % old_eff,
+                    79,
+                )
+
+    # 6. Training & Strength
+    all_lifts = {}
+    for w_item in watch or []:
+        all_lifts[w_item["name"]] = w_item
+    for p in patterns or []:
+        for l_item in p.get("lifts") or []:
+            cur = all_lifts.get(l_item["name"])
+            if cur is None or l_item["delta_pct"] > cur["delta_pct"]:
+                all_lifts[l_item["name"]] = l_item
+    lifts_list = sorted(all_lifts.values(), key=lambda x: -x["delta_pct"])
+    if lifts_list and lifts_list[0]["delta_pct"] >= 2.0:
+        best_l = lifts_list[0]
+        add_win(
+            "strength-pr", "training", "Strength",
+            "%s up +%.1f%%" % (best_l["name"], best_l["delta_pct"]),
+            "%.1f kg" % best_l["now"],
+            "Recent best e1RM vs %.1f kg baseline" % best_l["base"],
+            94 if mode == "gain" else 89,
+        )
+    if mode == "cut" and len(lifts_list) >= 3:
+        holding = sum(1 for x in lifts_list if x["delta_pct"] >= -2.0)
+        if holding / len(lifts_list) >= 0.75:
+            add_win(
+                "strength-holding-cut", "training", "Strength",
+                "Holding strength through cut",
+                "%d / %d lifts" % (holding, len(lifts_list)),
+                "Tracked e1RMs within 2% of baseline",
+                87,
+            )
+
+    if vol and vol.get("weeks"):
+        last_i = vol.get("current", len(vol["weeks"]) - 1)
+        prev_i = vol.get("latest", last_i)
+        if prev_i == last_i and last_i > 0:
+            prev_i = last_i - 1
+        expect = vol.get("days_expected") or (block["days_per_week"] if block else 0)
+        partial = expect > 0 and (vol.get("days_done") or 0) < expect
+        judge = prev_i if partial else last_i
+        in_mav = sum(1 for g in BROAD_GROUPS
+                     if state(g, vol["sets"][g][judge]) in ("in MAV", "near MRV"))
+        vt_short = [g for g in VTAPER
+                    if state(g, vol["sets"][g][judge]) in ("under MEV", "none")]
+        if not vt_short and in_mav >= 6:
+            add_win(
+                "volume-dialed", "training", "Volume",
+                "Volume landmarks dialed in",
+                "%d / %d MAV" % (in_mav, len(BROAD_GROUPS)),
+                "All V-taper muscle groups at or above MEV",
+                82 if mode == "gain" else 77,
+            )
+        elif vt_short:
+            add_attn(
+                "warn", "training", "Volume",
+                "V-taper volume under MEV",
+                ", ".join(vt_short),
+                "Short of minimum effective volume in last completed week",
+            )
+
+    # Sort wins by score descending; enforce max 2 per domain in top 6 for balance
+    candidates.sort(key=lambda c: (-c["score"], c["id"]))
+    top_wins = []
+    per_domain = Counter()
+    for c in candidates:
+        if len(top_wins) < 6 and per_domain[c["domain"]] < 2:
+            top_wins.append({k: v for k, v in c.items() if k != "score"})
+            per_domain[c["domain"]] += 1
+    all_wins = [{k: v for k, v in c.items() if k != "score"} for c in candidates]
+
+    sev_rank = {"bad": 0, "warn": 1}
+    attention.sort(key=lambda a: (sev_rank.get(a["severity"], 2), a["domain"], a["title"]))
+
+    return {
+        "wins": top_wins,
+        "all_wins": all_wins,
+        "attention": attention,
+    }
+
+
 # --------------------------------------------------------------- narrative
 
 def _fmt(n):
@@ -2174,6 +2709,12 @@ def notes(m, cats, sessions, has_fitbit=False):
                                     "comparable between gyms."},
         {"k": "Unilateral sets", "v": "A 1x8|8 entry is one set. The load is counted "
                                       "once, not twice."},
+        {"k": "Regime detection", "v": "Bodyweight regime (cut, maintain, or gain) is "
+                                       "classified from the 28-day OLS weigh-in slope "
+                                       "(widened to 42d when sparse): ≤ −0.15 kg/wk is "
+                                       "cut, ±0.15 kg/wk is maintain, and ≥ +0.15 kg/wk "
+                                       "is gain. Momentum wins only trigger on moves "
+                                       "past each metric's noise floor or 28d baseline."},
     ]
     if has_fitbit:
         out.extend([
@@ -2253,10 +2794,17 @@ def build(records, weights, customs, builtins, now=None, meas=None, fitbit=None)
         vol["days_expected"] = block["days_per_week"]
     facts.update(volume_facts(vol, recent, watch))
 
+    meas_out = measurements(meas)
+    comp_out = composition(meas, goal.get("smooth_kg"))
+    reg = detect_regime(series, goal)
+    mom = momentum_highlights(reg, goal, meas_out, comp_out, vol, watch, pats, block, rec)
+
     return {
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "meta": m,
         "goal": goal,
+        "regime": reg,
+        "momentum": mom,
         "milestones": marks,
         "weekly": vol,
         "recent": recent,
@@ -2280,8 +2828,8 @@ def build(records, weights, customs, builtins, now=None, meas=None, fitbit=None)
         "lifespans": life,
         "dow": dow,
         "weight": series,
-        "measurements": measurements(meas),
-        "composition": composition(meas, goal.get("smooth_kg")),
+        "measurements": meas_out,
+        "composition": comp_out,
         "recovery": rec,
         "notes": notes(m, cats, sessions, has_fitbit=rec is not None),
     }

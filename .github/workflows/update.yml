@@ -2,12 +2,10 @@ name: Update Weight Chart
 
 on:
   schedule:
-    # Weigh-ins land between 05:00 and 09:00 IST, so the first run of the day
-    # follows them; the other two follow a late-morning or afternoon session.
-    # GitHub runs cron in UTC and can start a scheduled job several minutes late.
-    - cron: "0 4 * * *"     # 09:30 IST — after the morning weigh-in
-    - cron: "30 9 * * *"    # 15:00 IST
-    - cron: "30 13 * * *"   # 19:00 IST
+    # Run every 6 hours aligned to IST (09:00, 15:00, 21:00, 03:00 IST).
+    # Offset at :30 avoids top-of-hour GitHub Actions cron queue delays while
+    # catching morning weigh-ins (05:00–09:00 IST) and overnight Fitbit syncs.
+    - cron: "30 3,9,15,21 * * *"
   workflow_dispatch:
 
 permissions:
