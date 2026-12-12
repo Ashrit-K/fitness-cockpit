@@ -433,73 +433,79 @@
     flex-wrap: wrap; margin-bottom: 10px;
   }
   .hm-head-row .card-h { margin: 0; flex: 1 1 auto; }
-  .hm-legend {
-    display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
-    font-family: var(--mono); font-size: 10.5px; color: var(--muted);
-    margin: -4px 0 12px;
+  .hm-calib {
+    padding: 14px; border-radius: 10px; background: var(--raised);
+    border: 1px solid var(--edge); font-size: 13px; color: var(--ink-2);
   }
-  .hm-legend span { display: inline-flex; align-items: center; gap: 5px; }
-  .hm-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
-  .hm-list { display: flex; flex-direction: column; gap: 10px; }
-  .hm-row {
-    display: grid; grid-template-columns: minmax(175px, 1.15fr) minmax(150px, 1.35fr) auto;
-    gap: 10px 14px; align-items: center;
-    padding: 12px 14px; background: var(--raised);
-    border: 1px solid var(--edge); border-radius: 10px;
+  /* Organic Agate Corona (3B Sapphire -> Glacier, 7d Caps On) + #3 Wave Ribbon */
+  .agate-grid {
+    display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.88fr);
+    gap: 16px; align-items: center;
   }
-  @container (max-width: 580px) {
-    .hm-row { grid-template-columns: 1fr auto; gap: 6px 10px; }
-    .hm-track-wrap { grid-column: 1 / -1; order: 3; }
+  @media (max-width: 860px) {
+    .agate-grid { grid-template-columns: 1fr; gap: 12px; }
   }
-  .hm-info { min-width: 0; }
-  .hm-name { font-size: 13.5px; font-weight: 650; color: var(--ink); }
-  .hm-hint { font-size: 11.5px; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
-  .hm-track-wrap { display: flex; flex-direction: column; gap: 5px; }
-  .hm-track {
-    position: relative; height: 10px; border-radius: 999px; background: var(--grid);
-    overflow: visible;
+  .agate-stage {
+    color-scheme: only dark;
+    background: #080c13;
+    color: #f8fafc;
+    border: 1px solid #1e293b;
+    border-radius: 12px;
+    padding: 12px 10px 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-width: 0;
   }
-  .hm-zone {
-    position: absolute; top: 0; bottom: 0; left: 40%; width: 20%; border-radius: 4px;
-    background: color-mix(in oklab, var(--ink) 11%, transparent);
-    border-inline: 1px dashed color-mix(in oklab, var(--muted) 42%, transparent);
+  .agate-stage .agate-dial-svg { width: 100%; max-width: 440px; height: auto; display: block; overflow: visible; }
+  .agate-stage .agate-ribbon-svg { width: 100%; max-width: 410px; height: auto; display: block; margin-top: 2px; overflow: visible; }
+  .agate-stage svg text { user-select: none; }
+  .agate-foot {
+    margin: 2px 0 0; font-family: var(--mono); font-size: 11px; color: #8fa3bc;
+    text-align: center; line-height: 1.4;
   }
-  .hm-zero {
-    position: absolute; top: -3px; bottom: -3px; left: 50%; width: 1.5px;
-    transform: translateX(-50%); background: var(--rule); z-index: 1;
+  .agate-petal { transition: opacity .16s ease; cursor: pointer; }
+  .agate-petal.is-dim { opacity: 0.24; }
+  .agate-hub-hit { cursor: pointer; }
+  .agate-jewel-g { transition: transform .22s cubic-bezier(.22, 1, .36, 1); }
+
+  .agate-rows { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .agate-row {
+    appearance: none; width: 100%; text-align: left; font: inherit;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; min-height: max(54px, var(--target-size));
+    border-radius: 10px; background: var(--raised);
+    border: 1px solid var(--edge); color: var(--ink);
+    cursor: pointer; min-width: 0;
+    transition: transform .14s ease, border-color .14s ease, opacity .14s ease;
   }
-  .hm-tick {
-    position: absolute; top: -1px; bottom: -1px; width: 1px;
-    background: color-mix(in oklab, var(--muted) 40%, transparent); z-index: 1;
+  .agate-row:hover { border-color: var(--rule); }
+  .agate-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .agate-row.is-active { transform: translateX(3px); }
+  .agate-row.is-dim { opacity: 0.42; }
+  .agate-row-l { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+  .agate-bar { width: 5px; height: 34px; border-radius: 999px; flex: none; }
+  .agate-meta { min-width: 0; flex: 1 1 auto; }
+  .agate-name {
+    font-size: 13.5px; font-weight: 650; color: var(--ink); line-height: 1.25;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .hm-tick.great { background: color-mix(in oklab, var(--good) 65%, transparent); }
-  .hm-bar {
-    position: absolute; top: 1px; bottom: 1px; border-radius: 999px;
-    background: var(--good); opacity: 0.72; z-index: 2;
+  .agate-sub {
+    font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+    margin-top: 2px; line-height: 1.35;
   }
-  .hm-bar.normal { background: var(--accent); opacity: 0.65; }
-  .hm-bar.warn   { background: var(--warn); opacity: 0.78; }
-  .hm-bar.bad    { background: var(--bad); opacity: 0.85; }
-  .hm-pin {
-    position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%;
-    transform: translate(-50%, -50%); background: var(--good); z-index: 3;
-    border: 2.5px solid var(--surface); box-shadow: 0 0 0 2px color-mix(in oklab, var(--good) 38%, transparent);
+  .agate-row-r { text-align: right; font-family: var(--mono); flex: none; }
+  .agate-val { font-size: 14.5px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+  .agate-pct { font-size: 11px; color: var(--ink-2); margin-top: 2px; white-space: nowrap; }
+  @media (max-width: 480px) {
+    .agate-stage { padding: 8px 6px 8px; }
+    .agate-row { padding: 9px 10px; }
   }
-  .hm-pin.normal { background: var(--accent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 36%, transparent); }
-  .hm-pin.warn   { background: var(--warn); box-shadow: 0 0 0 2px color-mix(in oklab, var(--warn) 38%, transparent); }
-  .hm-pin.bad    { background: var(--bad);  box-shadow: 0 0 0 2px color-mix(in oklab, var(--bad) 42%, transparent); }
-  .hm-scale {
-    position: relative; height: 14px;
-    font-family: var(--mono); font-size: 9.5px; color: var(--muted);
+  @media (prefers-reduced-motion: reduce) {
+    .agate-petal, .agate-row, .agate-jewel-g { transition: none; }
   }
-  .hm-scale span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-  .hm-scale span.s-great { color: var(--good); }
-  .hm-right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
-  .hm-val { font-family: var(--mono); font-size: 16px; font-weight: 700; color: var(--ink); white-space: nowrap; }
-  .hm-val.good { color: var(--good); }
-  .hm-val.warn { color: var(--warn); }
-  .hm-val.bad  { color: var(--bad); }
+  @media (forced-colors: active) {
+    .agate-row.is-active { outline: 2px solid Highlight; }
+  }
 
   .guard-strip {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px;
@@ -902,9 +908,8 @@
                 <button type="button" data-s="10" aria-pressed="false">Score (/10)</button>
               </div>
             </div>
-            <p class="chart-cap" id="hm-cap">Every measure is standardized against your prior 28-day baseline so right (+) is always better and left (−) is worse.</p>
-            <div class="hm-legend" id="hm-legend"></div>
-            <div class="hm-list" id="v1-health-monitor"></div>
+            <p class="chart-cap" id="hm-cap">28-night autonomic cross-section vs. your personal baseline (μ) — inner ring is 28d ago, rim is latest, outer arcs are 7d averages.</p>
+            <div id="v1-health-monitor"></div>
             <div class="guard-strip" id="v1-guard-strip"></div>
           </article>
 
@@ -1162,6 +1167,9 @@
   setTheme(storedTheme === "light" ? "light" : "dark");
   themeBtn.addEventListener("click", function () {
     setTheme(root.getAttribute("data-theme") === "light" ? "dark" : "light");
+    if (LAST_DATA && LAST_DATA.recovery) {
+      draw("v1-health-monitor", function () { renderHealthMonitor(LAST_DATA.recovery); });
+    }
   });
 
   /* ---------- scroll-hide fallback for browsers without scroll-state queries ---------- */
@@ -1873,6 +1881,272 @@
 
   /* =================================================== TAB 2: BEVEL RECOVERY & SLEEP */
 
+  /* Locked 3B Sapphire -> Glacier (asymmetric healthy-μ, 100% red-green CVD-safe)
+     with WCAG AA >= 4.5:1 darkInk / lightInk companions for text labels. */
+  var AGATE_3B = {
+    leftColor: "#fb923c",
+    rightColor: "#38bdf8",
+    stops: [
+      [-2.2, "#9a1b26"],
+      [-1.2, "#f97316"],
+      [-0.75, "#f59e0b"],
+      [-0.45, "#27496d"],
+      [ 0.0, "#1e6ea8"],
+      [ 0.5, "#0ea5e9"],
+      [ 1.0, "#38bdf8"],
+      [ 2.2, "#e0f2fe"]
+    ],
+    darkInk: [
+      [-2.2, "#fb7185"],
+      [-1.2, "#fb923c"],
+      [-0.75, "#fbbf24"],
+      [-0.45, "#7db4e0"],
+      [ 0.0, "#60b5f5"],
+      [ 0.5, "#38bdf8"],
+      [ 1.0, "#7dd3fc"],
+      [ 2.2, "#e0f2fe"]
+    ],
+    lightInk: [
+      [-2.2, "#9f1239"],
+      [-1.2, "#c2410c"],
+      [-0.75, "#b45309"],
+      [-0.45, "#1e4b75"],
+      [ 0.0, "#0c5a99"],
+      [ 0.5, "#0369a1"],
+      [ 1.0, "#026aa7"],
+      [ 2.2, "#075985"]
+    ]
+  };
+  var AGATE_PIN = null;
+
+  function agateClamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function agateHexRgb(hex) {
+    var h = hex.replace("#", "");
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function agateRgbHex(r, g, b) {
+    return "#" + [r, g, b].map(function (c) { return Math.round(agateClamp(c, 0, 255)).toString(16).padStart(2, "0"); }).join("");
+  }
+  function agateInterp(stops, z) {
+    var v = agateClamp(z == null ? 0 : z, -2.2, 2.2);
+    for (var i = 0; i < stops.length - 1; i++) {
+      var z0 = stops[i][0], z1 = stops[i + 1][0];
+      if (v >= z0 && v <= z1) {
+        var t = (v - z0) / (z1 - z0), a = agateHexRgb(stops[i][1]), b = agateHexRgb(stops[i + 1][1]);
+        return agateRgbHex(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+      }
+    }
+    return v < 0 ? stops[0][1] : stops[stops.length - 1][1];
+  }
+  function zColor3B(z) { return agateInterp(AGATE_3B.stops, z); }
+  function zInkDark(z) { return agateInterp(AGATE_3B.darkInk, z); }
+  function zInkRow(z) { return agateInterp(root.getAttribute("data-theme") === "light" ? AGATE_3B.lightInk : AGATE_3B.darkInk, z); }
+  function agateSmooth(arr) {
+    var n = arr.length, w = [0.10, 0.22, 0.36, 0.22, 0.10], out = [];
+    for (var i = 0; i < n; i++) {
+      var sum = 0, wsum = 0;
+      for (var k = -2; k <= 2; k++) {
+        var j = i + k;
+        if (j >= 0 && j < n) { sum += arr[j] * w[k + 2]; wsum += w[k + 2]; }
+      }
+      out.push(Math.round((sum / wsum) * 100) / 100);
+    }
+    return out;
+  }
+  function agateNormCDF(z) {
+    var sign = z < 0 ? -1 : 1, x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + 0.3275911 * x);
+    var erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return 0.5 * (1 + sign * erf);
+  }
+  function agateOrdinal(n) {
+    var r = Math.round(n), m100 = r % 100;
+    if (m100 >= 11 && m100 <= 13) return r + "th";
+    var m10 = r % 10;
+    return r + (m10 === 1 ? "st" : m10 === 2 ? "nd" : m10 === 3 ? "rd" : "th");
+  }
+  function agatePctLabel(z) {
+    var p = agateNormCDF(z) * 100;
+    if (z >= 0.5) return "Top " + Math.max(1, Math.round(100 - p)) + "%";
+    if (z <= -0.5) return "Bottom " + Math.max(1, Math.round(p)) + "%";
+    return agateOrdinal(p) + " pct";
+  }
+  function agateTierLabel(z) {
+    if (z >= 1.0) return "Great";
+    if (z >= 0.5) return "Strong";
+    if (z > -0.5) return "Normal";
+    if (z > -1.0) return "Watch";
+    return "Strained";
+  }
+  function agatePolar(cx, cy, r, ang) { return { x: cx + Math.cos(ang) * r, y: cy + Math.sin(ang) * r }; }
+  function agateArcSector(cx, cy, rIn, rOut, a0, a1) {
+    var r1 = Math.max(2, Math.min(rIn, rOut)), r2 = Math.max(r1 + 1.5, Math.max(rIn, rOut));
+    var p0 = agatePolar(cx, cy, r2, a0), p1 = agatePolar(cx, cy, r2, a1), p2 = agatePolar(cx, cy, r1, a1), p3 = agatePolar(cx, cy, r1, a0);
+    var large = (a1 - a0) > Math.PI ? 1 : 0;
+    return "M" + p0.x.toFixed(1) + " " + p0.y.toFixed(1) +
+           " A" + r2.toFixed(1) + " " + r2.toFixed(1) + " 0 " + large + " 1 " + p1.x.toFixed(1) + " " + p1.y.toFixed(1) +
+           " L" + p2.x.toFixed(1) + " " + p2.y.toFixed(1) +
+           " A" + r1.toFixed(1) + " " + r1.toFixed(1) + " 0 " + large + " 0 " + p3.x.toFixed(1) + " " + p3.y.toFixed(1) + " Z";
+  }
+  function agateClosedSpline(pts) {
+    var n = pts.length;
+    if (n < 3) return "";
+    var d = "M" + pts[0].x.toFixed(1) + " " + pts[0].y.toFixed(1);
+    for (var i = 0; i < n; i++) {
+      var p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+      var c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6;
+      var c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
+      d += " C" + c1x.toFixed(1) + " " + c1y.toFixed(1) + "," + c2x.toFixed(1) + " " + c2y.toFixed(1) + "," + p2.x.toFixed(1) + " " + p2.y.toFixed(1);
+    }
+    return d + " Z";
+  }
+  function agateDiamondPts(x, y, r) {
+    return x.toFixed(1) + "," + (y - r).toFixed(1) + " " +
+           (x + r).toFixed(1) + "," + y.toFixed(1) + " " +
+           x.toFixed(1) + "," + (y + r).toFixed(1) + " " +
+           (x - r).toFixed(1) + "," + y.toFixed(1);
+  }
+
+  function extractAgateMetrics(rec) {
+    var hrv = rec.hrv, rhr = rec.rhr, ad = rec.autonomic_depth || {};
+    var endIso = rec.summary && rec.summary.last_date ? rec.summary.last_date.slice(0, 10) : null;
+    if (!endIso) {
+      [hrv && hrv.series, rhr && rhr.series, ad.dip && ad.dip.series, ad.entropy && ad.entropy.series].forEach(function (ser) {
+        if (ser && ser.length) {
+          var d = ser[ser.length - 1].d.slice(0, 10);
+          if (!endIso || d > endIso) endIso = d;
+        }
+      });
+    }
+    if (!endIso) return { dates28: [], metrics: [] };
+
+    var endMs = dnum(endIso), dates28 = [];
+    for (var i = 27; i >= 0; i--) {
+      dates28.push(new Date(endMs - i * 86400000).toISOString().slice(0, 10));
+    }
+
+    function align28(series, zGet, rawGet, fallbackZ) {
+      var byD = {};
+      (series || []).forEach(function (p) { if (p && p.d) byD[p.d.slice(0, 10)] = p; });
+      var rawZs = [], rawVals = [], nights = [];
+      dates28.forEach(function (iso) {
+        var p = byD[iso];
+        var zv = p ? zGet(p) : null;
+        var rv = p ? rawGet(p) : null;
+        rawZs.push(zv != null && isFinite(zv) ? zv : null);
+        rawVals.push(rv);
+        nights.push(zv != null && isFinite(zv) ? agateClamp(zv, -2.5, 2.5) : null);
+      });
+      var fb = fallbackZ != null && isFinite(fallbackZ) ? agateClamp(fallbackZ, -2.5, 2.5) : 0;
+      for (var j = 0; j < 28; j++) {
+        if (nights[j] !== null) continue;
+        var found = null;
+        for (var off = 1; off < 28; off++) {
+          if (j - off >= 0 && nights[j - off] !== null) { found = nights[j - off]; break; }
+          if (j + off < 28 && nights[j + off] !== null) { found = nights[j + off]; break; }
+        }
+        nights[j] = found !== null ? found : fb;
+      }
+      return { nights: nights, rawZs: rawZs, rawVals: rawVals };
+    }
+
+    function findPrev7(series, s7Get) {
+      if (!series || !series.length) return null;
+      var target = endMs - 7 * 86400000, best = null, bestDiff = Infinity;
+      series.forEach(function (p) {
+        if (!p || !p.d) return;
+        var v = s7Get(p);
+        if (v == null || !isFinite(v)) return;
+        var diff = target - dnum(p.d);
+        if (diff >= 0 && diff <= 4 * 86400000 && diff < bestDiff) { bestDiff = diff; best = v; }
+      });
+      return best;
+    }
+
+    var metrics = [];
+    if (hrv && hrv.good_z != null) {
+      var hSer = hrv.series || [], hLast = hSer[hSer.length - 1] || {};
+      var geo = hrv.s7_geo_ms != null ? hrv.s7_geo_ms : hrv.s7;
+      var hBase = hrv.swc_low_ms != null && hrv.swc_high_ms != null
+        ? fmt1(Math.sqrt(hrv.swc_low_ms * hrv.swc_high_ms)) + " ms"
+        : (hrv.base_med != null ? fmt1(hrv.base_med) + " ms" : "28d");
+      var hLastZ = hLast.ln_z != null ? hLast.ln_z : (hLast.z != null ? hLast.z : hrv.good_z);
+      var hAl = align28(hSer,
+        function (p) { return p.ln_z != null ? p.ln_z : p.z; },
+        function (p) { return p.v != null ? fmt1(p.v) + " ms" : null; },
+        hrv.good_z);
+      metrics.push({
+        key: "hrv", name: "Heart Rate Variability", short: "HRV",
+        s7: fmt1(geo) + " ms", last: hLast.v != null ? fmt1(hLast.v) + " ms" : fmt1(geo) + " ms", base: hBase,
+        z: hrv.good_z, lastZ: hLastZ,
+        prev7: findPrev7(hSer, function (p) { return p.ln_s7_z != null ? p.ln_s7_z : p.s7_z; }),
+        nights: hAl.nights, rawZs: hAl.rawZs, rawVals: hAl.rawVals
+      });
+    }
+    if (rhr && rhr.good_z != null) {
+      var rSer = rhr.series || [], rLast = rSer[rSer.length - 1] || {};
+      var rLastZ = rLast.good_z != null ? rLast.good_z : (rLast.z != null ? -rLast.z : rhr.good_z);
+      var rAl = align28(rSer,
+        function (p) { return p.good_z != null ? p.good_z : (p.z != null ? -p.z : null); },
+        function (p) { return p.v != null ? fmt1(p.v) + " bpm" : null; },
+        rhr.good_z);
+      metrics.push({
+        key: "rhr", name: "Resting Heart Rate", short: "RHR",
+        s7: fmt1(rhr.s7) + " bpm", last: rLast.v != null ? fmt1(rLast.v) + " bpm" : fmt1(rhr.s7) + " bpm",
+        base: rhr.base_med != null ? fmt1(rhr.base_med) + " bpm" : "28d",
+        z: rhr.good_z, lastZ: rLastZ,
+        prev7: findPrev7(rSer, function (p) { return p.s7_good_z != null ? p.s7_good_z : (p.s7_z != null ? -p.s7_z : null); }),
+        nights: rAl.nights, rawZs: rAl.rawZs, rawVals: rAl.rawVals
+      });
+    }
+    if (hrv && hrv.cv7 != null && hrv.cv_score && hrv.cv_score.good_z != null) {
+      var cSer = hrv.series || [];
+      var cAl = align28(cSer,
+        function (p) { return p.cv_good_z; },
+        function (p) { return p.cv7 != null ? fmt1(p.cv7) + "%" : null; },
+        hrv.cv_score.good_z);
+      metrics.push({
+        key: "cv", name: "HRV Stability (7d CV)", short: "Stability",
+        s7: fmt1(hrv.cv7) + "%", last: fmt1(hrv.cv7) + "%",
+        base: hrv.cv_base_med != null ? fmt1(hrv.cv_base_med) + "%" : "28d",
+        z: hrv.cv_score.good_z, lastZ: hrv.cv_score.good_z,
+        prev7: findPrev7(cSer, function (p) { return p.cv_good_z; }),
+        nights: cAl.nights, rawZs: cAl.rawZs, rawVals: cAl.rawVals
+      });
+    }
+    if (ad.dip && ad.dip.good_z != null) {
+      var dSer = ad.dip.series || [];
+      var dAl = align28(dSer,
+        function (p) { return p.z; },
+        function (p) { return p.v != null ? fmt1(p.v) + "%" : null; },
+        ad.dip.good_z);
+      metrics.push({
+        key: "dip", name: "Overnight HR Dip", short: "HR Dip",
+        s7: fmt1(ad.dip.s7) + "%", last: ad.dip.latest != null ? fmt1(ad.dip.latest) + "%" : fmt1(ad.dip.s7) + "%",
+        base: ad.dip.base_med != null ? fmt1(ad.dip.base_med) + "%" : "≥10%",
+        z: ad.dip.good_z, lastZ: ad.dip.z != null ? ad.dip.z : ad.dip.good_z,
+        prev7: findPrev7(dSer, function (p) { return p.s7_z; }),
+        nights: dAl.nights, rawZs: dAl.rawZs, rawVals: dAl.rawVals
+      });
+    }
+    if (ad.entropy && ad.entropy.good_z != null) {
+      var eSer = ad.entropy.series || [];
+      var eAl = align28(eSer,
+        function (p) { return p.z; },
+        function (p) { return p.v != null ? p.v.toFixed(2) + " bits" : null; },
+        ad.entropy.good_z);
+      metrics.push({
+        key: "entropy", name: "HRV Complexity", short: "Entropy",
+        s7: ad.entropy.s7.toFixed(2) + " bits",
+        last: ad.entropy.latest != null ? ad.entropy.latest.toFixed(2) + " bits" : ad.entropy.s7.toFixed(2) + " bits",
+        base: ad.entropy.base_med != null ? ad.entropy.base_med.toFixed(2) + " bits" : "28d",
+        z: ad.entropy.good_z, lastZ: ad.entropy.z != null ? ad.entropy.z : ad.entropy.good_z,
+        prev7: findPrev7(eSer, function (p) { return p.s7_z; }),
+        nights: eAl.nights, rawZs: eAl.rawZs, rawVals: eAl.rawVals
+      });
+    }
+    return { dates28: dates28, metrics: metrics };
+  }
+
   function renderHealthMonitor(rec) {
     /* Plain-English Bevel Verdict Banner + transparent composite pill */
     var v = (rec.summary && rec.summary.verdict) || { level: "steady", title: "Steady baseline", text: rec.summary ? rec.summary.reason : "" };
@@ -1889,75 +2163,326 @@
       '<div class="verdict-banner" data-level="' + v.level + '"><i class="verdict-dot" aria-hidden="true"></i>' +
       '<div class="verdict-main"><h2>' + v.title + '</h2><p>' + v.text + "</p></div>" + scorePill + "</div>";
 
-    /* Caption & 5-tier scale legend */
     var is10 = SCALE_MODE === "10";
     txt("hm-cap", is10
-      ? "Every measure is mapped linearly from your prior 28-day z-score (score = 6 + 2·z) so higher is always better — 6 = normal, 8+ = great."
-      : "Every measure is standardized to a directional z-score vs. your prior 28-day baseline so right (+σ) is always better and left (−σ) is worse.");
-    document.getElementById("hm-legend").innerHTML = is10
-      ? '<span><i style="background:var(--bad)"></i>Strained ≤4</span>' +
-        '<span><i style="background:var(--warn)"></i>Watch 5</span>' +
-        '<span><i style="background:var(--accent)"></i>Normal 6</span>' +
-        '<span><i style="background:var(--good)"></i>Strong 7</span>' +
-        '<span><i style="background:var(--good)"></i>Great ≥8</span>'
-      : '<span><i style="background:var(--bad)"></i>Strained ≤−1σ</span>' +
-        '<span><i style="background:var(--warn)"></i>Watch −0.5σ</span>' +
-        '<span><i style="background:var(--accent)"></i>Normal 0σ</span>' +
-        '<span><i style="background:var(--good)"></i>Strong +0.5σ</span>' +
-        '<span><i style="background:var(--good)"></i>Great ≥+1σ</span>';
+      ? "28-night autonomic cross-section mapped linearly from z-score (6 + 2·z) — 6 = healthy baseline μ, 8+ = Great, ≤4 = Strained."
+      : "28-night autonomic cross-section vs. your personal baseline (μ) — inner ring is 28d ago, rim is latest, outer arcs are 7d averages.");
 
-    var host = document.getElementById("v1-health-monitor"); host.innerHTML = "";
-    function addHMRow(name, rawDetail, scoreObj) {
-      var gz = scoreObj && scoreObj.good_z != null ? scoreObj.good_z : null;
-      var s10 = scoreObj && scoreObj.score10 != null ? scoreObj.score10 : null;
-      var tier = (scoreObj && scoreObj.tier) || "calibrating";
-      var tierLbl = (scoreObj && scoreObj.tier_label) || "Calibrating";
-      var pX = gz != null ? Math.max(3, Math.min(97, (gz + 2.5) / 5.0 * 100)) : 50;
-      var barL = Math.min(50, pX), barW = Math.max(1.5, Math.abs(pX - 50));
-      var bCls = tierBadgeCls(tier), barCls = tierBarCls(tier);
-      var valCls = tier === "great" || tier === "strong" ? "good" : tier === "watch" ? "warn" : tier === "strained" ? "bad" : "";
-      var scaleHTML = is10
-        ? '<span style="left:10%">2</span><span style="left:30%">4</span><span style="left:50%">6</span><span class="s-great" style="left:70%">8</span><span style="left:90%">10</span>'
-        : '<span style="left:10%">−2σ</span><span style="left:30%">−1σ</span><span style="left:50%">0</span><span class="s-great" style="left:70%">+1σ</span><span style="left:90%">+2σ</span>';
-      var row = document.createElement("div"); row.className = "hm-row";
-      row.innerHTML =
-        '<div class="hm-info"><div class="hm-name">' + name + '</div><div class="hm-hint">' + rawDetail + '</div></div>' +
-        '<div class="hm-track-wrap"><div class="hm-track">' +
-          '<div class="hm-zone"></div>' +
-          '<div class="hm-tick" style="left:30%"></div>' +
-          '<div class="hm-zero"></div>' +
-          '<div class="hm-tick great" style="left:70%"></div>' +
-          (gz != null ? '<div class="hm-bar ' + barCls + '" style="left:' + barL.toFixed(1) + '%;width:' + barW.toFixed(1) + '%"></div>' : "") +
-          (gz != null ? '<div class="hm-pin ' + barCls + '" style="left:' + pX.toFixed(1) + '%"></div>' : "") +
-        '</div><div class="hm-scale">' + scaleHTML + '</div></div>' +
-        '<div class="hm-right"><span class="hm-val ' + valCls + '">' + fmtScoreVal(gz, s10) + '</span>' +
-          '<span class="badge ' + bCls + '">' + tierLbl + "</span></div>";
-      host.appendChild(row);
-    }
+    var host = document.getElementById("v1-health-monitor");
+    host.innerHTML = "";
+    var extracted = extractAgateMetrics(rec);
+    var metrics = extracted.metrics, dates28 = extracted.dates28;
 
-    var hrv = rec.hrv, rhr = rec.rhr, ad = rec.autonomic_depth || {};
-    if (hrv && hrv.s7 != null) {
-      var geo = hrv.s7_geo_ms != null ? hrv.s7_geo_ms : hrv.s7;
-      var hBase = hrv.swc_low_ms != null && hrv.swc_high_ms != null
-        ? Math.round(hrv.swc_low_ms) + "–" + Math.round(hrv.swc_high_ms) + " ms"
-        : (hrv.base_med != null ? fmt1(hrv.base_med) + " ms" : "28d");
-      addHMRow("Heart Rate Variability", fmt1(geo) + " ms · normal " + hBase, hrv);
-    }
-    if (rhr && rhr.s7 != null) {
-      var rBase = rhr.base_med != null ? fmt1(rhr.base_med) + " bpm" : "28d";
-      addHMRow("Resting Heart Rate", fmt1(rhr.s7) + " bpm · normal " + rBase + " (lower = better)", rhr);
-    }
-    if (hrv && hrv.cv7 != null) {
-      var cBase = hrv.cv_base_med != null ? fmt1(hrv.cv_base_med) + "%" : "28d";
-      addHMRow("HRV Stability (7d CV)", fmt1(hrv.cv7) + "% · normal " + cBase + " (steadier = better)", hrv.cv_score || {});
-    }
-    if (ad.dip && ad.dip.s7 != null) {
-      var dBase = ad.dip.base_med != null ? fmt1(ad.dip.base_med) + "%" : "≥10%";
-      addHMRow("Overnight HR Dip", fmt1(ad.dip.s7) + "% · normal " + dBase, ad.dip);
-    }
-    if (ad.entropy && ad.entropy.s7 != null) {
-      var eBase = ad.entropy.base_med != null ? ad.entropy.base_med.toFixed(2) + " bits" : "28d";
-      addHMRow("HRV Complexity (Entropy)", ad.entropy.s7.toFixed(2) + " bits · normal " + eBase, ad.entropy);
+    if (metrics.length < 3) {
+      host.innerHTML = '<div class="hm-calib">Calibrating personal 28-day autonomic baseline — need at least 3 baseline-ready signals (' + metrics.length + ' ready so far).</div>';
+    } else {
+      if (AGATE_PIN && !metrics.some(function (m) { return m.key === AGATE_PIN; })) AGATE_PIN = null;
+      var compZ = comp && comp.good_z != null
+        ? comp.good_z
+        : Math.round((metrics.reduce(function (a, m) { return a + m.z; }, 0) / metrics.length) * 100) / 100;
+      var n = metrics.length, step = (2 * Math.PI) / n;
+      var metricByKey = {};
+      metrics.forEach(function (m) { metricByKey[m.key] = m; });
+
+      var grid = document.createElement("div");
+      grid.className = "agate-grid";
+
+      /* ---------- Left: Obsidian #080c13 Stage (Agate Corona + #3 Wave Ribbon) ---------- */
+      var stage = document.createElement("div");
+      stage.className = "agate-stage";
+
+      var W = 460, H = 420, cx = 230, cy = 212;
+      var rHub = 42, rMax = 134, innerR = rHub + 4, spanR = rMax - innerR;
+      var dialAria = "Autonomic recovery Organic Agate Corona: " + n + "-signal average " +
+        fmtScoreVal(compZ) + " (" + agateTierLabel(compZ) + ") across " +
+        metrics.map(function (m) { return m.short + " " + fmtScoreVal(m.z); }).join(", ");
+      var s = el("svg", { viewBox: "0 0 " + W + " " + H, class: "agate-dial-svg", role: "img", "aria-label": dialAria });
+      var defs = el("defs");
+
+      var discClip = el("clipPath", { id: "fcAg-clip" });
+      discClip.appendChild(el("circle", { cx: cx, cy: cy, r: rMax }));
+      defs.appendChild(discClip);
+
+      var fltBlend = el("filter", { id: "fcAg-blur", x: "-10%", y: "-10%", width: "120%", height: "120%" });
+      fltBlend.appendChild(el("feGaussianBlur", { stdDeviation: "2.2" }));
+      defs.appendChild(fltBlend);
+
+      var smoothed = metrics.map(function (m) { return agateSmooth(m.nights); });
+      var slices = 72, dAng = (2 * Math.PI) / slices, sliceRefs = [];
+      for (var k = 0; k < slices; k++) {
+        var a0 = -Math.PI / 2 + k * dAng, aMid = a0 + dAng * 0.5, a1 = a0 + dAng + 0.015;
+        var rel = ((aMid + Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+        var fIdx = rel / step, i0 = Math.floor(fIdx) % n, i1 = (i0 + 1) % n, frac = fIdx - Math.floor(fIdx);
+        var u = (1 - Math.cos(Math.PI * frac)) * 0.5;
+        var nearKey = frac < 0.5 ? metrics[i0].key : metrics[i1].key;
+
+        var gid = "fcAg-sl-" + k;
+        var rg = el("radialGradient", { id: gid, cx: cx, cy: cy, r: rMax, gradientUnits: "userSpaceOnUse" });
+        for (var st = 0; st < 14; st++) {
+          var dIdx = Math.min(27, Math.round(st * 27 / 13));
+          var zMix = smoothed[i0][dIdx] + (smoothed[i1][dIdx] - smoothed[i0][dIdx]) * u;
+          var rStop = innerR + (dIdx / 27) * spanR;
+          rg.appendChild(el("stop", { offset: (rStop / rMax * 100).toFixed(2) + "%", "stop-color": zColor3B(zMix) }));
+        }
+        defs.appendChild(rg);
+        sliceRefs.push({ gid: gid, a0: a0, a1: a1, nearKey: nearKey, node: null });
+      }
+      s.appendChild(defs);
+
+      /* Outer bezel */
+      s.appendChild(el("circle", { cx: cx, cy: cy, r: rMax + 15, fill: "#080c13", stroke: "#1e293b", "stroke-width": 1.5 }));
+
+      /* 360-degree continuous mineral agate disc */
+      var agateG = el("g", { "clip-path": "url(#fcAg-clip)" });
+      var blurG = el("g", { filter: "url(#fcAg-blur)" });
+      sliceRefs.forEach(function (sl) {
+        var pNode = el("path", { d: agateArcSector(cx, cy, innerR - 3, rMax + 4, sl.a0, sl.a1), fill: "url(#" + sl.gid + ")", "fill-opacity": "0.94" });
+        sl.node = pNode;
+        blurG.appendChild(pNode);
+      });
+      agateG.appendChild(blurG);
+
+      /* Undulating growth-ring contours (Weeks 1, 2, 3; day 20 = crisp dashed white 7-night boundary) */
+      [6, 13, 20].forEach(function (dIdx) {
+        var isLast7 = dIdx === 20, rBase = innerR + ((dIdx + 1) / 28) * spanR, pts = [];
+        for (var p = 0; p < 72; p++) {
+          var a = -Math.PI / 2 + (p / 72) * 2 * Math.PI;
+          var rel = ((a + Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+          var fIdx = rel / step, i0 = Math.floor(fIdx) % n, i1 = (i0 + 1) % n, frac = fIdx - Math.floor(fIdx);
+          var u = (1 - Math.cos(Math.PI * frac)) * 0.5;
+          var zLocal = smoothed[i0][dIdx] + (smoothed[i1][dIdx] - smoothed[i0][dIdx]) * u;
+          pts.push(agatePolar(cx, cy, rBase + agateClamp(zLocal, -2, 2) * (isLast7 ? 1.8 : 1.5), a));
+        }
+        var cAttrs = {
+          d: agateClosedSpline(pts), fill: "none",
+          stroke: isLast7 ? "#f8fafc" : "#080c13",
+          "stroke-opacity": isLast7 ? 0.88 : 0.24,
+          "stroke-width": isLast7 ? 1.7 : 1.0
+        };
+        if (isLast7) cAttrs["stroke-dasharray"] = "5 4";
+        agateG.appendChild(el("path", cAttrs));
+      });
+      s.appendChild(agateG);
+
+      /* Hairline meridians, night hit sectors, Outer 7d Caps (On), and spoke labels */
+      var sectorHalf = step * 0.44, dr = spanR / 28;
+      var spokeRefs = {};
+      metrics.forEach(function (m, i) {
+        var ang = -Math.PI / 2 + i * step, sm = smoothed[i];
+        var pIn = agatePolar(cx, cy, innerR, ang), pOut = agatePolar(cx, cy, rMax, ang);
+        var mer = el("line", { x1: pIn.x.toFixed(1), y1: pIn.y.toFixed(1), x2: pOut.x.toFixed(1), y2: pOut.y.toFixed(1), stroke: "#f8fafc", "stroke-opacity": 0.18, "stroke-width": 1 });
+        s.appendChild(mer);
+
+        var capCol = zColor3B(m.z), inkCol = zInkDark(m.z), lastInk = zInkDark(m.lastZ);
+        var shift = m.prev7 != null ? m.z - m.prev7 : null;
+        var summaryTip = tk(m.name) +
+          tv('7d: <b style="color:' + inkCol + '">' + fmtScoreVal(m.z) + " (" + agateTierLabel(m.z) + ")</b> · " + m.s7) +
+          tv('◇ Last night: <b style="color:' + lastInk + '">' + fmtScoreVal(m.lastZ) + "</b> · " + m.last) +
+          tv("μ Baseline: " + m.base + " · " + agatePctLabel(m.z)) +
+          (shift != null ? tv("7d shift: " + (shift >= 0 ? "+" : "−") + Math.abs(shift).toFixed(2) + "σ") : "");
+
+        for (var d = 0; d < 28; d++) {
+          var rz = m.rawZs[d], rv = m.rawVals[d], sz = sm[d];
+          var hit = el("path", { d: agateArcSector(cx, cy, innerR + d * dr, innerR + (d + 1) * dr, ang - sectorHalf, ang + sectorHalf), fill: "transparent", class: "agate-petal" });
+          var nightLine = rz != null
+            ? 'Night raw: <b style="color:' + zInkDark(rz) + '">' + fmtScoreVal(rz) + " (" + agateTierLabel(rz) + ")</b>" + (rv ? " · " + rv : "")
+            : "No reading (interpolated)";
+          tipOn(hit, tk(m.name + " · " + shortDate(dates28[d]) + " (Night " + (d + 1) + "/28)") +
+            tv(nightLine) +
+            tv('Organic blend: <b style="color:' + zInkDark(sz) + '">' + fmtScoreVal(sz) + "</b> · " + agatePctLabel(rz != null ? rz : sz)));
+          hit.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") setFocus(m.key); });
+          hit.addEventListener("click", function () { AGATE_PIN = AGATE_PIN === m.key ? null : m.key; setFocus(AGATE_PIN); });
+          s.appendChild(hit);
+        }
+
+        /* Outer 7d Caps (On) */
+        var rCap = rMax + 8, capHalf = step * 0.34;
+        var cp0 = agatePolar(cx, cy, rCap, ang - capHalf), cp1 = agatePolar(cx, cy, rCap, ang + capHalf);
+        var rimCap = el("path", {
+          d: "M" + cp0.x.toFixed(1) + " " + cp0.y.toFixed(1) + " A" + rCap + " " + rCap + " 0 0 1 " + cp1.x.toFixed(1) + " " + cp1.y.toFixed(1),
+          fill: "none", stroke: capCol, "stroke-width": 5.5, "stroke-linecap": "round", class: "agate-petal"
+        });
+        tipOn(rimCap, summaryTip);
+        rimCap.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") setFocus(m.key); });
+        rimCap.addEventListener("click", function () { AGATE_PIN = AGATE_PIN === m.key ? null : m.key; setFocus(AGATE_PIN); });
+        s.appendChild(rimCap);
+        var pMidCap = agatePolar(cx, cy, rCap, ang);
+        var capDot = el("circle", { cx: pMidCap.x.toFixed(1), cy: pMidCap.y.toFixed(1), r: 2.6, fill: "#f8fafc", opacity: 0.95 });
+        s.appendChild(capDot);
+
+        var lp = agatePolar(cx, cy, rMax + 34, ang);
+        var anchor = Math.abs(Math.cos(ang)) < 0.22 ? "middle" : Math.cos(ang) > 0 ? "start" : "end";
+        var lblName = el("text", { x: lp.x.toFixed(1), y: (lp.y - 3).toFixed(1), "text-anchor": anchor, "font-size": 13, "font-weight": 700, fill: "#f8fafc" }, m.short);
+        var lblVal = el("text", { x: lp.x.toFixed(1), y: (lp.y + 13).toFixed(1), "text-anchor": anchor, "font-size": 13, "font-weight": 700, fill: inkCol, "font-family": "ui-monospace, monospace" }, fmtScoreVal(m.z));
+        s.appendChild(lblName);
+        s.appendChild(lblVal);
+        spokeRefs[m.key] = { mer: mer, rimCap: rimCap, capDot: capDot, lblName: lblName, lblVal: lblVal };
+      });
+
+      s.appendChild(el("circle", { cx: cx, cy: cy, r: rMax, fill: "none", stroke: "#1e293b", "stroke-width": 1.2 }));
+
+      /* Center composite hub */
+      var hubGlow = el("circle", { cx: cx, cy: cy, r: rHub + 3.5, fill: zColor3B(compZ), "fill-opacity": 0.18 });
+      var hubRing = el("circle", { cx: cx, cy: cy, r: rHub, fill: "#080c13", stroke: zColor3B(compZ), "stroke-width": 2.2 });
+      var hubTop = el("text", { x: cx, y: cy - 11, "text-anchor": "middle", "font-size": 12, fill: "#8fa3bc", "font-family": "ui-monospace, monospace" }, n + "-SIG AVG");
+      var hubMain = el("text", { x: cx, y: cy + 8, "text-anchor": "middle", "font-size": 18, "font-weight": 750, fill: zInkDark(compZ), "font-family": "ui-monospace, monospace" }, fmtScoreVal(compZ));
+      var hubBot = el("text", { x: cx, y: cy + 24, "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: "#f8fafc" }, agateTierLabel(compZ));
+      var hubHit = el("circle", { cx: cx, cy: cy, r: rHub, fill: "transparent", class: "agate-hub-hit" });
+      tipOn(hubHit, tk(n + "-Signal Autonomic Composite") +
+        tv('<b style="color:' + zInkDark(compZ) + '">' + fmtScoreVal(compZ) + " (" + agateTierLabel(compZ) + ")</b> · unweighted mean of " + metrics.map(function (m) { return m.short; }).join(", ")) +
+        (comp && comp.capped_by ? tv("Safety-capped by " + comp.capped_by) : tv("Click to reset focus")));
+      hubHit.addEventListener("click", function () { AGATE_PIN = null; setFocus(null); });
+      s.appendChild(hubGlow); s.appendChild(hubRing); s.appendChild(hubTop); s.appendChild(hubMain); s.appendChild(hubBot); s.appendChild(hubHit);
+      stage.appendChild(s);
+
+      /* ---------- Scale #3: Organic Wave Ribbon + Single Gliding Jewel ---------- */
+      var RW = 400, RH = 66, xL = 20, xR = 380, bw = xR - xL, baseY = 32;
+      function RX(z) { return xL + (agateClamp(z, -2.2, 2.2) + 2.2) / 4.4 * bw; }
+      function RY(x) { return baseY - Math.sin(((x - xL) / bw - 0.15) * Math.PI * 1.65) * 4.5; }
+
+      var rs = el("svg", { viewBox: "0 0 " + RW + " " + RH, class: "agate-ribbon-svg", "aria-hidden": "true" });
+      var rDefs = el("defs");
+      var lg = el("linearGradient", { id: "fcAg-wave-grad", x1: "0%", y1: "0%", x2: "100%", y2: "0%" });
+      AGATE_3B.stops.forEach(function (st) {
+        lg.appendChild(el("stop", { offset: ((st[0] + 2.2) / 4.4 * 100).toFixed(2) + "%", "stop-color": st[1] }));
+      });
+      rDefs.appendChild(lg);
+      var rFlt = el("filter", { id: "fcAg-wave-glow", x: "-10%", y: "-120%", width: "120%", height: "340%" });
+      rFlt.appendChild(el("feGaussianBlur", { stdDeviation: "4" }));
+      rDefs.appendChild(rFlt);
+      rs.appendChild(rDefs);
+
+      var steps = 48, topP = [], botP = [];
+      for (var ri = 0; ri <= steps; ri++) {
+        var rt = ri / steps, rx = xL + rt * bw, ryc = RY(rx);
+        var thick = 0.7 + 3.4 * Math.sin(rt * Math.PI);
+        topP.push({ x: rx, y: ryc - thick });
+        botP.push({ x: rx, y: ryc + thick });
+      }
+      var rPath = "M" + topP[0].x.toFixed(1) + " " + topP[0].y.toFixed(1);
+      for (var rj = 1; rj <= steps; rj++) rPath += " L" + topP[rj].x.toFixed(1) + " " + topP[rj].y.toFixed(1);
+      for (var rk = steps; rk >= 0; rk--) rPath += " L" + botP[rk].x.toFixed(1) + " " + botP[rk].y.toFixed(1);
+      rPath += " Z";
+
+      rs.appendChild(el("path", { d: rPath, fill: "url(#fcAg-wave-grad)", opacity: 0.44, filter: "url(#fcAg-wave-glow)" }));
+      rs.appendChild(el("path", { d: rPath, fill: "url(#fcAg-wave-grad)" }));
+
+      /* Engraved -0.5σ Watch threshold tick + crisp μ Healthy center notch */
+      var xWatch = RX(-0.5), yWatch = RY(xWatch);
+      rs.appendChild(el("line", { x1: xWatch.toFixed(1), x2: xWatch.toFixed(1), y1: (yWatch - 7).toFixed(1), y2: (yWatch + 7).toFixed(1), stroke: "#fbbf24", "stroke-width": 1.3, "stroke-opacity": 0.78, "stroke-dasharray": "2 2" }));
+      var xMu = RX(0), yMu = RY(xMu);
+      rs.appendChild(el("line", { x1: xMu.toFixed(1), x2: xMu.toFixed(1), y1: (yMu - 9).toFixed(1), y2: (yMu + 9).toFixed(1), stroke: "#f8fafc", "stroke-width": 1.7, "stroke-opacity": 0.9 }));
+
+      /* Gliding jewel group */
+      var jx0 = RX(compZ), jy0 = RY(jx0);
+      var jewelG = el("g", { class: "agate-jewel-g", transform: "translate(" + jx0.toFixed(1) + "," + jy0.toFixed(1) + ")" });
+      jewelG.style.transform = "translate(" + jx0.toFixed(1) + "px," + jy0.toFixed(1) + "px)";
+      var jewelGlow = el("circle", { cx: 0, cy: 0, r: 10.5, fill: zColor3B(compZ), "fill-opacity": 0.30 });
+      var jewelDia = el("polygon", { points: agateDiamondPts(0, 0, 5.6), fill: "#f8fafc", stroke: zColor3B(compZ), "stroke-width": 2.2 });
+      jewelG.appendChild(jewelGlow);
+      jewelG.appendChild(jewelDia);
+      rs.appendChild(jewelG);
+
+      var jewelTxt = el("text", { x: agateClamp(jx0, 58, RW - 58).toFixed(1), y: (jy0 - 13).toFixed(1), "text-anchor": "middle", "font-size": 12.5, "font-weight": 700, fill: zInkDark(compZ), "font-family": "ui-monospace, monospace" }, "Avg " + fmtScoreVal(compZ));
+      rs.appendChild(jewelTxt);
+
+      rs.appendChild(el("text", { x: xL, y: 57, "text-anchor": "start", "font-size": 12.5, "font-family": "ui-monospace, monospace", fill: AGATE_3B.leftColor }, is10 ? "2 Strained" : "−2σ Strained"));
+      rs.appendChild(el("text", { x: xMu.toFixed(1), y: 57, "text-anchor": "middle", "font-size": 12.5, "font-weight": 700, "font-family": "ui-monospace, monospace", fill: "#f8fafc" }, is10 ? "μ 6 Healthy" : "μ Healthy"));
+      rs.appendChild(el("text", { x: xR, y: 57, "text-anchor": "end", "font-size": 12.5, "font-family": "ui-monospace, monospace", fill: AGATE_3B.rightColor }, is10 ? "Great 10" : "Great +2σ"));
+      stage.appendChild(rs);
+
+      var foot = document.createElement("p");
+      foot.className = "agate-foot";
+      foot.textContent = "inner 28d → rim latest · ┄ last 7 nights · outer caps = 7d avg";
+      stage.appendChild(foot);
+
+      /* ---------- Right: 5 Interactive Companion Rows ---------- */
+      var rowsWrap = document.createElement("div");
+      rowsWrap.className = "agate-rows";
+      var rowRefs = {};
+      var isLight = root.getAttribute("data-theme") === "light";
+      var upCol = isLight ? "#0369a1" : "#38bdf8";
+      var dnCol = isLight ? "#c2410c" : "#fb923c";
+
+      metrics.forEach(function (m) {
+        var barCol = zColor3B(m.z), valCol = zInkRow(m.z), lCol = zInkRow(m.lastZ);
+        var shift = m.prev7 != null ? m.z - m.prev7 : null;
+        var arrowHTML = "";
+        if (shift != null) {
+          var arr = Math.abs(shift) < 0.08 ? "→" : shift > 0 ? "↗" : "↙";
+          arrowHTML = ' <span style="font-size:12px;color:' + (shift >= 0 ? upCol : dnCol) + '">' + arr + "</span>";
+        }
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "agate-row";
+        btn.setAttribute("aria-pressed", "false");
+        btn.innerHTML =
+          '<span class="agate-row-l">' +
+            '<span class="agate-bar" style="background:' + barCol + '"></span>' +
+            '<span class="agate-meta">' +
+              '<div class="agate-name">' + m.name + "</div>" +
+              '<div class="agate-sub">' + m.s7 + " · μ " + m.base + ' · <span style="color:' + lCol + '">◇ ' + fmtScoreVal(m.lastZ) + "</span></div>" +
+            "</span>" +
+          "</span>" +
+          '<span class="agate-row-r">' +
+            '<div class="agate-val" style="color:' + valCol + '">' + fmtScoreVal(m.z) + arrowHTML + "</div>" +
+            '<div class="agate-pct">' + agatePctLabel(m.z) + "</div>" +
+          "</span>";
+        btn.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") setFocus(m.key); });
+        btn.addEventListener("click", function () { AGATE_PIN = AGATE_PIN === m.key ? null : m.key; setFocus(AGATE_PIN); });
+        rowsWrap.appendChild(btn);
+        rowRefs[m.key] = btn;
+      });
+
+      /* Zero-DOM-rebuild focus updater (keeps tooltips smooth on mouse & iPhone touch) */
+      function setFocus(focusKey) {
+        var fm = focusKey ? metricByKey[focusKey] : null;
+        var activeZ = fm ? fm.z : compZ;
+        var actFill = zColor3B(activeZ), actInk = zInkDark(activeZ);
+
+        sliceRefs.forEach(function (sl) {
+          sl.node.setAttribute("fill-opacity", focusKey && focusKey !== sl.nearKey ? "0.22" : "0.94");
+        });
+        metrics.forEach(function (m) {
+          var sr = spokeRefs[m.key], isAct = focusKey === m.key, isDim = Boolean(focusKey && !isAct);
+          sr.mer.setAttribute("stroke-opacity", isAct ? "0.55" : "0.18");
+          sr.mer.setAttribute("stroke-width", isAct ? "1.5" : "1");
+          sr.rimCap.classList.toggle("is-dim", isDim);
+          sr.capDot.setAttribute("opacity", isDim ? "0.25" : "0.95");
+          sr.lblName.setAttribute("opacity", isDim ? "0.40" : "1");
+          sr.lblVal.setAttribute("opacity", isDim ? "0.40" : "1");
+          var rr = rowRefs[m.key];
+          rr.classList.toggle("is-active", isAct);
+          rr.classList.toggle("is-dim", isDim);
+          rr.setAttribute("aria-pressed", AGATE_PIN === m.key ? "true" : "false");
+          rr.style.borderColor = isAct ? zColor3B(m.z) : "";
+        });
+
+        hubGlow.setAttribute("fill", actFill);
+        hubRing.setAttribute("stroke", actFill);
+        hubTop.textContent = fm ? fm.short : n + "-SIG AVG";
+        hubTop.setAttribute("fill", fm ? "#cbd5e1" : "#8fa3bc");
+        hubMain.textContent = fmtScoreVal(activeZ);
+        hubMain.setAttribute("fill", actInk);
+        hubBot.textContent = fm ? fm.s7 : agateTierLabel(activeZ);
+        hubBot.setAttribute("fill", fm ? "#8fa3bc" : "#f8fafc");
+
+        var jx = RX(activeZ), jy = RY(jx);
+        jewelG.setAttribute("transform", "translate(" + jx.toFixed(1) + "," + jy.toFixed(1) + ")");
+        jewelG.style.transform = "translate(" + jx.toFixed(1) + "px," + jy.toFixed(1) + "px)";
+        jewelGlow.setAttribute("fill", actFill);
+        jewelDia.setAttribute("stroke", actFill);
+        jewelTxt.setAttribute("x", agateClamp(jx, 58, RW - 58).toFixed(1));
+        jewelTxt.setAttribute("y", (jy - 13).toFixed(1));
+        jewelTxt.setAttribute("fill", actInk);
+        jewelTxt.textContent = (fm ? fm.short + " " : "Avg ") + fmtScoreVal(activeZ);
+      }
+
+      grid.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") setFocus(AGATE_PIN); });
+      grid.appendChild(stage);
+      grid.appendChild(rowsWrap);
+      host.appendChild(grid);
+      if (AGATE_PIN) setFocus(AGATE_PIN);
     }
 
     /* Compact Guardrails Strip (Temp, Resp, SpO2) with standardized score */
@@ -1969,7 +2494,7 @@
       var uTxt = (g.unit && /^[a-z]/i.test(g.unit) ? " " : "") + (g.unit || "");
       var vTxt = (spec[3] && g.latest > 0 ? "+" : "") + g.latest.toFixed(spec[2]) + uTxt;
       var scoreTxt = g.good_z != null ? '<span class="g-z">' + fmtScore(g) + "</span>" : "";
-      var bCls = g.flag === "bad" ? "bad" : g.flag === "warn" ? "warn" : (g.tier === "great" || g.tier === "strong" ? "good" : "good");
+      var bCls = g.flag === "bad" ? "bad" : g.flag === "warn" ? "warn" : "good";
       var bLbl = g.flag !== "ok" ? g.flag : (g.tier === "great" ? "Great" : "Normal");
       pill.innerHTML = '<div><span>' + spec[1] + '</span><div><b>' + vTxt + "</b>" + scoreTxt + '</div></div>' +
         '<span class="badge ' + bCls + '">' + bLbl + "</span>";
