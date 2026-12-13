@@ -574,6 +574,21 @@
   .vol-right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
   .vol-num { font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--ink); }
   .vol-num small { font-size: 10.5px; font-weight: 500; color: var(--muted); }
+  .hm-track-wrap { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .hm-track {
+    position: relative; height: 10px; border-radius: 999px; background: var(--grid);
+    overflow: hidden;
+  }
+  .hm-zone {
+    position: absolute; top: 0; bottom: 0; border-radius: 4px;
+    background: color-mix(in oklab, var(--ink) 14%, transparent);
+    border-inline: 1px dashed color-mix(in oklab, var(--muted) 48%, transparent);
+  }
+  .hm-scale {
+    display: flex; justify-content: space-between; gap: 6px;
+    font-family: var(--mono); font-size: 9.5px; color: var(--muted); line-height: 1.2;
+  }
+  .hm-scale span { white-space: nowrap; }
 
   /* ---------- Native <details> progressive drawers ---------- */
   .drawer-group { display: flex; flex-direction: column; gap: 9px; }
@@ -721,7 +736,7 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   @media (forced-colors: active) {
-    .card, .ring-card, .win-card, .hm-row, .vol-row, details.drawer { border: 1px solid CanvasText; }
+    .card, .ring-card, .win-card, .agate-row, .vol-row, details.drawer { border: 1px solid CanvasText; }
     .tablist [role="tab"][aria-selected="true"]::after { border-block-end-color: Highlight; }
   }
 
