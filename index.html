@@ -1095,7 +1095,7 @@
               </div>
             </details>
             <details class="drawer" id="dr-split">
-              <summary>Sleep-stratified lifting output (&lt;7h vs ≥7h) <span class="sum-preview" id="pre-split">—</span></summary>
+              <summary>Sleep-stratified lifting output (&lt;8h vs ≥8h) <span class="sum-preview" id="pre-split">—</span></summary>
               <div class="drawer-body"><div id="v1-sleep-split"></div></div>
             </details>
             <details class="drawer" id="dr-notes">
@@ -1515,11 +1515,13 @@
     /* Ring 3: Sleep */
     draw("hero-sleep", function () {
       var sl = D.recovery && D.recovery.sleep; if (!sl) throw new Error("no sleep");
-      var pct = Math.min(1, sl.s7_min / 450);
-      var col = sl.s7_min >= 420 ? "var(--series-5)" : "var(--warn)";
+      var goal = sl.goal_min || 480;
+      var pct = Math.min(1, sl.s7_min / goal);
+      var col = sl.s7_min >= goal ? "var(--series-5)" : sl.s7_min >= goal - 60 ? "var(--accent)" : "var(--warn)";
+      var cls = sl.s7_min >= goal ? "good" : sl.s7_min < goal - 60 ? "warn" : null;
       var sub = (sl.sri && sl.sri.latest != null ? "SRI " + Math.round(sl.sri.latest) + " · " : "") +
         (sl.eff_s7 != null ? Math.round(sl.eff_s7) + "% eff" : "");
-      ringHero("hero-sleep", pct, col, "Sleep 7d", fmtHM(sl.s7_min), "", sl.s7_min >= 420 ? "good" : "warn", sub || "7d avg");
+      ringHero("hero-sleep", pct, col, "Sleep 7d", fmtHM(sl.s7_min), "", cls, sub || "7d avg");
     });
 
     /* Ring 4: Training & Movement */
@@ -2676,10 +2678,11 @@
       '<span><i style="background:var(--series-3)"></i>REM <b>' + Math.round(remP) + '%</b></span>' +
       '<span><i style="background:var(--series-1)"></i>Light <b>' + Math.round(lightP) + '%</b></span>';
 
+    var goal = sleep.goal_min || 480, goalH = Math.round(goal / 60);
     var sriTxt = sleep.sri && sleep.sri.latest != null ? " · SRI " + Math.round(sleep.sri.latest) : "";
     var slScore = sleep.good_z != null ? " · " + fmtScore(sleep) : "";
     txt("sleep-r", "7d " + fmtHM(sleep.s7_min) + sriTxt + slScore);
-    txt("sleep-cap", (sleep.s7_min >= 420 ? "Above your 7h sleep goal" : "Under your 7h sleep goal") +
+    txt("sleep-cap", (sleep.s7_min >= goal ? "At or above your " + goalH + "h sleep goal" : fmtHM(goal - sleep.s7_min) + " under your " + goalH + "h sleep goal") +
       (sleep.eff_s7 != null ? " at " + fmt1(sleep.eff_s7) + "% efficiency." : "."));
 
     var f = svgFit("v1-sleep", 215, 440), s = f.s, W = f.W, H = f.H, mob = f.mobile;
@@ -2692,8 +2695,8 @@
       s.appendChild(el("line", { x1: L, x2: W - R, y1: Y(hr * 60), y2: Y(hr * 60), class: "gridline" }));
       s.appendChild(el("text", { x: L - 6, y: Y(hr * 60) + 4, class: "tick", "text-anchor": "end" }, hr + "h"));
     }
-    s.appendChild(el("line", { x1: L, x2: W - R, y1: Y(420), y2: Y(420), stroke: "var(--good)", "stroke-width": 1.3, "stroke-dasharray": "4 4" }));
-    s.appendChild(el("text", { x: W - R + 5, y: Y(420) + 4, class: "tick", style: "fill:var(--good)" }, "7h goal"));
+    s.appendChild(el("line", { x1: L, x2: W - R, y1: Y(goal), y2: Y(goal), stroke: "var(--good)", "stroke-width": 1.3, "stroke-dasharray": "4 4" }));
+    s.appendChild(el("text", { x: W - R + 5, y: Y(goal) + 4, class: "tick", style: "fill:var(--good)" }, goalH + "h goal"));
 
     var slot = pw / pts.length, bw = Math.max(Math.min(slot - 4, 22), 6);
     pts.forEach(function (p, i) {
@@ -3429,11 +3432,12 @@
       drawLoad(); onReveal("dr-loadrec", drawLoad);
       draw("v1-sleep-split", function () {
         var sp = rec.sleep_split;
-        if (!sp) { txt("pre-split", "needs ≥3 sessions each"); unavailable("v1-sleep-split", "needs at least 3 lifting sessions under 7h and 3 at ≥7h sleep"); return; }
-        txt("pre-split", sp.under.sessions + " <7h · " + sp.at_or_over.sessions + " ≥7h");
+        var thH = sp && sp.threshold_min ? Math.round(sp.threshold_min / 60) : 8;
+        if (!sp) { txt("pre-split", "needs ≥3 sessions each"); unavailable("v1-sleep-split", "needs at least 3 lifting sessions under " + thH + "h and 3 at ≥" + thH + "h sleep"); return; }
+        txt("pre-split", sp.under.sessions + " <" + thH + "h · " + sp.at_or_over.sessions + " ≥" + thH + "h");
         document.getElementById("v1-sleep-split").innerHTML = '<div class="split-grid">' +
-          '<div class="split-box"><h4>Under 7h sleep (' + sp.under.sessions + ' sess)</h4><p>' + fmt1(sp.under.sets_mean) + ' sets · ' + fmt(sp.under.tonnage_mean) + ' kg</p></div>' +
-          '<div class="split-box"><h4>≥7h sleep (' + sp.at_or_over.sessions + ' sess)</h4><p>' + fmt1(sp.at_or_over.sets_mean) + ' sets · ' + fmt(sp.at_or_over.tonnage_mean) + ' kg</p></div></div>';
+          '<div class="split-box"><h4>Under ' + thH + 'h sleep (' + sp.under.sessions + ' sess)</h4><p>' + fmt1(sp.under.sets_mean) + ' sets · ' + fmt(sp.under.tonnage_mean) + ' kg</p></div>' +
+          '<div class="split-box"><h4>≥' + thH + 'h sleep (' + sp.at_or_over.sessions + ' sess)</h4><p>' + fmt1(sp.at_or_over.sets_mean) + ' sets · ' + fmt(sp.at_or_over.tonnage_mean) + ' kg</p></div></div>';
       });
     } else {
       ["v1-neat", "v1-cardio", "v1-load-rec", "v1-sleep-split"].forEach(function (id) { unavailable(id, "Fitbit Air data not loaded"); });

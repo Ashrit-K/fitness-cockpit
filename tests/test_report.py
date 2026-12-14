@@ -1437,3 +1437,46 @@ def test_recovery_excludes_incomplete_today_cumulative_rollups_but_keeps_overnig
     rec_pm = report.recovery(fb_night, [], [], None, [])
     assert rec_pm["neat"]["steps"]["d"] == "2026-12-14"
     assert rec_pm["neat"]["steps"]["s7"] < 8000
+
+
+def test_sleep_goal_is_8h_across_recovery_and_momentum():
+    maint_s = _wt_series("2026-11-01", 28, 66.0, 0.0)
+    goal_ok = report.goal_block(maint_s)
+    reg_ok = report.detect_regime(maint_s, goal_ok)
+
+    # 1. >= 8h (485m) triggers "Strong sleep volume" win & exposes goal_min == 480
+    ov_8h = {i: {"sleep_min": 485, "sleep_efficiency": 92.0} for i in range(14)}
+    rec_8h = report.recovery(_fitbit_days("2026-11-01", 14, ov_8h), [], maint_s, None, [])
+    assert rec_8h["sleep"]["goal_min"] == 480
+    mom_8h = report.momentum_highlights(reg_ok, goal_ok, None, None, None, [], [], None, rec_8h)
+    assert "sleep-volume" in {w["id"] for w in mom_8h["all_wins"]}
+    assert not any(a["title"] == "Sleep debt accumulating" for a in mom_8h["attention"])
+
+    # 2. 7h 30m (450m) is neither a win nor a debt alert
+    ov_mid = {i: {"sleep_min": 450, "sleep_efficiency": 92.0} for i in range(14)}
+    rec_mid = report.recovery(_fitbit_days("2026-11-01", 14, ov_mid), [], maint_s, None, [])
+    mom_mid = report.momentum_highlights(reg_ok, goal_ok, None, None, None, [], [], None, rec_mid)
+    assert "sleep-volume" not in {w["id"] for w in mom_mid["all_wins"]}
+    assert not any(a["title"] == "Sleep debt accumulating" for a in mom_mid["attention"])
+
+    # 3. < 7h (405m, >1h below 8h goal) triggers "Sleep debt accumulating" attention
+    ov_low = {i: {"sleep_min": 405, "sleep_efficiency": 92.0} for i in range(14)}
+    rec_low = report.recovery(_fitbit_days("2026-11-01", 14, ov_low), [], maint_s, None, [])
+    mom_low = report.momentum_highlights(reg_ok, goal_ok, None, None, None, [], [], None, rec_low)
+    assert any(a["title"] == "Sleep debt accumulating" for a in mom_low["attention"])
+
+    # 4. Sleep-stratified lifting split benchmarks at 480m (<8h vs >=8h)
+    sess = sessions(
+        rec("2026-11-01 09:00:00", "  Bench Press / 3x8 60kg"),
+        rec("2026-11-02 09:00:00", "  Bench Press / 3x8 60kg"),
+        rec("2026-11-03 09:00:00", "  Bench Press / 3x8 60kg"),
+        rec("2026-11-04 09:00:00", "  Bench Press / 4x8 60kg"),
+        rec("2026-11-05 09:00:00", "  Bench Press / 4x8 60kg"),
+        rec("2026-11-06 09:00:00", "  Bench Press / 4x8 60kg"),
+    )
+    ov_sp = {0: {"sleep_min": 450}, 1: {"sleep_min": 460}, 2: {"sleep_min": 470},
+             3: {"sleep_min": 480}, 4: {"sleep_min": 495}, 5: {"sleep_min": 510}}
+    rec_sp = report.recovery(_fitbit_days("2026-11-01", 6, ov_sp), sess, maint_s, None, [])
+    assert rec_sp["sleep_split"]["threshold_min"] == 480
+    assert rec_sp["sleep_split"]["under"]["sessions"] == 3
+    assert rec_sp["sleep_split"]["at_or_over"]["sessions"] == 3

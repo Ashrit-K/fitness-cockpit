@@ -3532,7 +3532,8 @@
     draw("kpi-sleep", function () {
       if (!rec.sleep) throw new Error("no sleep data");
       var sl = rec.sleep;
-      var cls = sl.s7_min >= 420 ? "good" : sl.s7_min < 390 ? "warn" : null;
+      var goal = sl.goal_min || 480;
+      var cls = sl.s7_min >= goal ? "good" : sl.s7_min < goal - 60 ? "warn" : null;
       var parts = [];
       if (sl.sri && sl.sri.latest != null) parts.push("SRI " + Math.round(sl.sri.latest));
       if (sl.eff_s7 != null) parts.push(fmt1(sl.eff_s7) + "% eff");

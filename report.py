@@ -46,6 +46,7 @@ BW_SET_SHARE = 0.8      # a movement is bodyweight at this share of 0 kg sets
 GOAL_KG = 64.0
 GOAL_LOW_KG = GOAL_KG
 GOAL_HIGH_KG = GOAL_KG
+SLEEP_GOAL_MIN = 480    # 8h nightly sleep target
 
 # The headline weight is a smoothed estimate, not the last reading. A scale is
 # only good to about half a kilo and body weight swings on water and food, so a
@@ -1790,6 +1791,7 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
             }
 
         sleep_block = {
+            "goal_min": SLEEP_GOAL_MIN,
             "series": sleep_series,
             "latest": sleep_series[-1],
             "s7_min": int(round(sleep_m["s7"])),
@@ -2118,18 +2120,18 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
         if rec:
             ses["rec"] = rec
 
-    # Sleep-stratified session output (< 7h vs >= 7h), only when both buckets hold >= 3 sessions
+    # Sleep-stratified session output (< 8h vs >= 8h), only when both buckets hold >= 3 sessions
     short_s, full_s = [], []
     for ses in sessions or []:
         raw = days_by_date.get(ses["date"])
         if not raw or raw.get("sleep_min") is None:
             continue
         pair = (n_sets(ses), tonnage(ses))
-        (short_s if raw["sleep_min"] < 420 else full_s).append(pair)
+        (short_s if raw["sleep_min"] < SLEEP_GOAL_MIN else full_s).append(pair)
     sleep_split = None
     if len(short_s) >= 3 and len(full_s) >= 3:
         sleep_split = {
-            "threshold_min": 420,
+            "threshold_min": SLEEP_GOAL_MIN,
             "under": {
                 "sessions": len(short_s),
                 "sets_mean": round(sum(x[0] for x in short_s) / len(short_s), 1),
@@ -2576,21 +2578,21 @@ def momentum_highlights(regime, goal, meas, comp, vol, watch, patterns, block, r
                              "%.1f SRI" % sri["latest"],
                              "Below 70 SRI over 14d — tighter wake times aid recovery")
             if sl.get("s7_min") is not None:
-                if sl["s7_min"] >= 450 and (sl.get("eff_s7") is None or sl["eff_s7"] >= 90.0):
+                if sl["s7_min"] >= SLEEP_GOAL_MIN and (sl.get("eff_s7") is None or sl["eff_s7"] >= 90.0):
                     h, m = divmod(int(round(sl["s7_min"])), 60)
                     eff_t = " at %.1f%% efficiency" % sl["eff_s7"] if sl.get("eff_s7") is not None else ""
                     add_win(
                         "sleep-volume", "sleep", "Sleep",
                         "Strong sleep volume",
                         "%dh %02dm" % (h, m),
-                        "7-day average%s" % eff_t,
+                        "7-day average hitting 8h goal%s" % eff_t,
                         81,
                     )
-                elif sl["s7_min"] < 390:
+                elif sl["s7_min"] < SLEEP_GOAL_MIN - 60:
                     h, m = divmod(int(round(sl["s7_min"])), 60)
                     add_attn("warn", "sleep", "Sleep", "Sleep debt accumulating",
                              "%dh %02dm" % (h, m),
-                             "7-day average under 6h 30m — prioritize recovery")
+                             "7-day average under 7h (8h goal) — prioritize recovery")
 
             nad = sl.get("nadir")
             if nad:
