@@ -1405,3 +1405,35 @@ def test_recovery_ignores_non_finite_nan_values_for_strict_json():
     # Strict JSON serialization must succeed with zero NaN/Infinity tokens
     raw = json.dumps(rec, allow_nan=False)
     assert "NaN" not in raw and "Infinity" not in raw
+
+
+def test_recovery_excludes_incomplete_today_cumulative_rollups_but_keeps_overnight():
+    # 14 days ending 2026-12-14: days 0..12 have 8000 steps / 2500 kcal;
+    # day 13 (today, 2026-12-14) was fetched at 11:45 IST (06:15Z) with morning-only 350 steps / 650 kcal
+    # and completed overnight sleep (490m) + HRV (65ms).
+    ov = {
+        i: {"steps": 8000, "total_kcal": 2500, "azm": 30, "hrv_ms": 60.0, "sleep_min": 460}
+        for i in range(13)
+    }
+    ov[13] = {"steps": 350, "total_kcal": 650, "azm": 0, "hrv_ms": 65.0, "sleep_min": 490}
+
+    fb_morning = _fitbit_days("2026-12-01", 14, ov)
+    fb_morning["updated_at"] = "2026-12-14T06:15:00+00:00"  # 11:45 IST (< 22:00 IST)
+    rec_am = report.recovery(fb_morning, [], [], None, [])
+
+    # Cumulative rollups exclude partial today -> no artificial drop from 8000 / 2500
+    assert rec_am["neat"]["steps"]["d"] == "2026-12-13"
+    assert rec_am["neat"]["steps"]["s7"] == 8000
+    assert rec_am["neat"]["kcal"]["s7"] == 2500
+    assert rec_am["neat"]["azm_7d"] == 210  # 7 complete days * 30
+    # Overnight metrics still include today (2026-12-14)
+    assert rec_am["hrv"]["latest"]["d"] == "2026-12-14"
+    assert rec_am["sleep"]["latest"]["d"] == "2026-12-14"
+    assert rec_am["sleep"]["latest"]["total"] == 490
+
+    # At 22:45 IST (17:15Z >= 22:00 IST), today IS included in cumulative rollups
+    fb_night = _fitbit_days("2026-12-01", 14, ov)
+    fb_night["updated_at"] = "2026-12-14T17:15:00+00:00"  # 22:45 IST
+    rec_pm = report.recovery(fb_night, [], [], None, [])
+    assert rec_pm["neat"]["steps"]["d"] == "2026-12-14"
+    assert rec_pm["neat"]["steps"]["s7"] < 8000

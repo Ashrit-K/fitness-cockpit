@@ -1806,7 +1806,24 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
         }
 
     # Measure 5: NEAT compensation, zone-split AZM, active minutes, kcal expenditure
-    steps_m = _rolling_metric(days_by_date, "steps", ndigits=0)
+    # Exclude today's incomplete cumulative rollups when fitbit.json was fetched before 22:00 IST
+    # so half-day steps/kcal never drag down 7-day rolling averages or trigger false NEAT alerts.
+    cum_days = days_by_date
+    upd_raw = fitbit.get("updated_at")
+    if isinstance(upd_raw, str) and upd_raw:
+        try:
+            upd_dt = datetime.fromisoformat(upd_raw.replace("Z", "+00:00"))
+            if upd_dt.tzinfo is not None:
+                upd_ist = upd_dt.astimezone(timezone(IST))
+                if upd_ist.hour < 22:
+                    partial_day = upd_ist.date()
+                    filtered = {d: r for d, r in days_by_date.items() if d != partial_day}
+                    if filtered:
+                        cum_days = filtered
+        except ValueError:
+            pass
+
+    steps_m = _rolling_metric(cum_days, "steps", ndigits=0)
     steps_block = None
     drift_pct = None
     if steps_m:
@@ -1829,17 +1846,19 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
 
     sorted_dates = sorted(days_by_date)
     last_d = sorted_dates[-1]
-    cut_7d = last_d - timedelta(days=6)
-    azm_vals = [days_by_date[d]["azm"] for d in sorted_dates
-                if d >= cut_7d and days_by_date[d].get("azm") is not None]
+    cum_sorted = sorted(cum_days)
+    cum_last_d = cum_sorted[-1]
+    cum_cut_7d = cum_last_d - timedelta(days=6)
+    azm_vals = [cum_days[d]["azm"] for d in cum_sorted
+                if d >= cum_cut_7d and cum_days[d].get("azm") is not None]
     azm_7d = int(sum(azm_vals)) if azm_vals else None
 
-    fb_vals = [days_by_date[d]["azm_fat_burn"] for d in sorted_dates
-               if d >= cut_7d and days_by_date[d].get("azm_fat_burn") is not None]
-    cd_vals = [days_by_date[d]["azm_cardio"] for d in sorted_dates
-               if d >= cut_7d and days_by_date[d].get("azm_cardio") is not None]
-    pk_vals = [days_by_date[d]["azm_peak"] for d in sorted_dates
-               if d >= cut_7d and days_by_date[d].get("azm_peak") is not None]
+    fb_vals = [cum_days[d]["azm_fat_burn"] for d in cum_sorted
+               if d >= cum_cut_7d and cum_days[d].get("azm_fat_burn") is not None]
+    cd_vals = [cum_days[d]["azm_cardio"] for d in cum_sorted
+               if d >= cum_cut_7d and cum_days[d].get("azm_cardio") is not None]
+    pk_vals = [cum_days[d]["azm_peak"] for d in cum_sorted
+               if d >= cum_cut_7d and cum_days[d].get("azm_peak") is not None]
     azm_zones_7d = None
     if fb_vals or cd_vals or pk_vals:
         azm_zones_7d = {
@@ -1860,13 +1879,13 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
         active = (l_m or 0) + (m_m or 0) + (v_m or 0)
         return max(0, int(round(1440 - sl_m - active)))
 
-    act_l = [days_by_date[d]["active_light_min"] for d in sorted_dates
-             if d >= cut_7d and days_by_date[d].get("active_light_min") is not None]
-    act_m = [days_by_date[d]["active_mod_min"] for d in sorted_dates
-             if d >= cut_7d and days_by_date[d].get("active_mod_min") is not None]
-    act_v = [days_by_date[d]["active_vig_min"] for d in sorted_dates
-             if d >= cut_7d and days_by_date[d].get("active_vig_min") is not None]
-    sed_w = [_waking_sedentary(days_by_date[d]) for d in sorted_dates if d >= cut_7d]
+    act_l = [cum_days[d]["active_light_min"] for d in cum_sorted
+             if d >= cum_cut_7d and cum_days[d].get("active_light_min") is not None]
+    act_m = [cum_days[d]["active_mod_min"] for d in cum_sorted
+             if d >= cum_cut_7d and cum_days[d].get("active_mod_min") is not None]
+    act_v = [cum_days[d]["active_vig_min"] for d in cum_sorted
+             if d >= cum_cut_7d and cum_days[d].get("active_vig_min") is not None]
+    sed_w = [_waking_sedentary(cum_days[d]) for d in cum_sorted if d >= cum_cut_7d]
     sed_w = [x for x in sed_w if x is not None]
     active_min_7d = None
     if act_l or act_m or act_v:
@@ -1877,7 +1896,7 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
             "sedentary_waking": round(sum(sed_w) / len(sed_w)) if sed_w else None,
         }
 
-    kcal_m = _rolling_metric(days_by_date, "total_kcal", ndigits=0)
+    kcal_m = _rolling_metric(cum_days, "total_kcal", ndigits=0)
     kcal_block = None
     if kcal_m:
         all_kc = [r["v"] for r in kcal_m["all_by_date"].values()]
@@ -1914,27 +1933,31 @@ def recovery(fitbit, sessions, weight_series, weekly_vol, recent_sess):
     fb_by_wk = defaultdict(list)
     for d, row in days_by_date.items():
         fb_by_wk[monday(d)].append(row)
+    cum_by_wk = defaultdict(list)
+    for d, row in cum_days.items():
+        cum_by_wk[monday(d)].append(row)
 
     anchor_mon = monday(last_d)
     neat_weeks = [anchor_mon - timedelta(weeks=11 - i) for i in range(12)]
     weekly_neat = []
     for wk in neat_weeks:
         rows = fb_by_wk.get(wk) or []
+        cum_rows = cum_by_wk.get(wk) or []
         prev_wk = wk - timedelta(weeks=1)
         rate = (round(wt_mean[wk] - wt_mean[prev_wk], 2)
                 if wk in wt_mean and prev_wk in wt_mean else None)
-        st_vals = [r["steps"] for r in rows if r.get("steps") is not None]
-        az_vals = [r["azm"] for r in rows if r.get("azm") is not None]
+        st_vals = [r["steps"] for r in cum_rows if r.get("steps") is not None]
+        az_vals = [r["azm"] for r in cum_rows if r.get("azm") is not None]
         sl_vals = [r["sleep_min"] for r in rows if r.get("sleep_min") is not None]
-        kc_vals = [r["total_kcal"] for r in rows if r.get("total_kcal") is not None]
-        lt_vals = [r["active_light_min"] for r in rows if r.get("active_light_min") is not None]
+        kc_vals = [r["total_kcal"] for r in cum_rows if r.get("total_kcal") is not None]
+        lt_vals = [r["active_light_min"] for r in cum_rows if r.get("active_light_min") is not None]
         mv_vals = [(r.get("active_mod_min") or 0) + (r.get("active_vig_min") or 0)
-                   for r in rows
+                   for r in cum_rows
                    if r.get("active_mod_min") is not None or r.get("active_vig_min") is not None]
-        sd_vals = [x for x in (_waking_sedentary(r) for r in rows) if x is not None]
-        fb_wk = [r["azm_fat_burn"] for r in rows if r.get("azm_fat_burn") is not None]
+        sd_vals = [x for x in (_waking_sedentary(r) for r in cum_rows) if x is not None]
+        fb_wk = [r["azm_fat_burn"] for r in cum_rows if r.get("azm_fat_burn") is not None]
         cp_wk = [(r.get("azm_cardio") or 0) + (r.get("azm_peak") or 0)
-                 for r in rows if r.get("azm_cardio") is not None or r.get("azm_peak") is not None]
+                 for r in cum_rows if r.get("azm_cardio") is not None or r.get("azm_peak") is not None]
         weekly_neat.append({
             "w": wk.isoformat(),
             "weight_rate_kg": rate,

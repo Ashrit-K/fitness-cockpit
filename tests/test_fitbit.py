@@ -338,3 +338,89 @@ def test_schema_version_round_trip_and_v1_detection(tmp_path):
     # Saving writes current SCHEMA_VERSION
     fetch_fitbit._save_atomic(p, [{"d": "2026-12-09"}])
     assert fetch_fitbit._load_schema_version(p) == fetch_fitbit.SCHEMA_VERSION
+
+
+def test_parse_sleep_skips_in_progress_and_short_midnight_fragments():
+    from datetime import datetime, timezone
+
+    def _pt(start_utc, end_utc, mins, meta=None):
+        return {
+            "sleep": {
+                "interval": {"startTime": start_utc, "endTime": end_utc},
+                "summary": {"minutesAsleep": str(mins), "minutesInSleepPeriod": str(mins + 10)},
+                "metadata": meta or {"main": True},
+            }
+        }
+
+    # 1. Explicit inProgress=True is always skipped
+    in_prog = _pt("2026-12-13T18:30:00Z", "2026-12-13T21:00:00Z", 150, {"main": True, "inProgress": True})
+    assert fetch_fitbit.parse_sleep([in_prog]) == {}
+
+    # 2. Mid-night 2.5h fragment (00:00->02:30 IST) fetched at 03:00 IST (21:30Z) -> skipped
+    mid_frag = _pt("2026-12-13T18:30:00Z", "2026-12-13T21:00:00Z", 150)
+    now_3am = datetime(2026, 12, 13, 21, 30, tzinfo=timezone.utc)
+    assert fetch_fitbit.parse_sleep([mid_frag], now_utc=now_3am) == {}
+
+    # 3. Same 2.5h pre-dawn fragment (ending 02:30 IST) still skipped at 09:00 IST (03:30Z)
+    now_9am = datetime(2026, 12, 14, 3, 30, tzinfo=timezone.utc)
+    assert fetch_fitbit.parse_sleep([mid_frag], now_utc=now_9am) == {}
+
+    # 4. Short 3h fragment ending only 30 min ago (11:15 IST fetched at 11:45 IST) -> skipped
+    recent_short = _pt("2026-12-14T02:45:00Z", "2026-12-14T05:45:00Z", 180)
+    now_1145 = datetime(2026, 12, 14, 6, 15, tzinfo=timezone.utc)
+    assert fetch_fitbit.parse_sleep([recent_short], now_utc=now_1145) == {}
+
+    # 5. Completed full night (>=4h) ending 45 min ago (11:00 IST fetched at 11:45 IST) -> kept
+    full_night = _pt("2026-12-13T20:30:00Z", "2026-12-14T05:30:00Z", 480)
+    out_full = fetch_fitbit.parse_sleep([full_night], now_utc=now_1145)
+    assert out_full["2026-12-14"]["sleep_min"] == 480
+
+    # 6. Genuine short night (3.5h) ending at 07:30 IST (02:00Z), fetched at 11:45 IST (>90m old, >=6am) -> kept
+    short_final = _pt("2026-12-13T22:20:00Z", "2026-12-14T02:00:00Z", 210)
+    out_short = fetch_fitbit.parse_sleep([short_final], now_utc=now_1145)
+    assert out_short["2026-12-14"]["sleep_min"] == 210
+
+
+def test_fetch_all_caps_cumulative_rollups_before_22_ist(monkeypatch):
+    from datetime import datetime, timezone
+
+    calls = []
+    monkeypatch.setattr(fetch_fitbit, "fetch_data_points", lambda *a, **kw: [])
+    monkeypatch.setattr(fetch_fitbit, "fetch_exercises", lambda *a, **kw: [])
+    monkeypatch.setattr(
+        fetch_fitbit,
+        "fetch_daily_rollup",
+        lambda _tok, dtype, s, e, _chunk: (calls.append((dtype, s, e)), [])[1],
+    )
+
+    # At 11:45 IST (06:15Z) on 2026-12-14, cumulative rollups must stop at yesterday (2026-12-13)
+    calls.clear()
+    fetch_fitbit.fetch_all(
+        "tok",
+        date(2026, 12, 7),
+        date(2026, 12, 14),
+        now_utc=datetime(2026, 12, 14, 6, 15, tzinfo=timezone.utc),
+    )
+    assert len(calls) == len(fetch_fitbit.ROLLUP_CHUNKS)
+    assert all(e == date(2026, 12, 13) for _, _, e in calls)
+
+    # At 22:45 IST (17:15Z) on 2026-12-14, cumulative rollups include today (2026-12-14)
+    calls.clear()
+    fetch_fitbit.fetch_all(
+        "tok",
+        date(2026, 12, 7),
+        date(2026, 12, 14),
+        now_utc=datetime(2026, 12, 14, 17, 15, tzinfo=timezone.utc),
+    )
+    assert all(e == date(2026, 12, 14) for _, _, e in calls)
+
+    # Explicit allow_partial_today=True overrides even at 11:45 IST
+    calls.clear()
+    fetch_fitbit.fetch_all(
+        "tok",
+        date(2026, 12, 7),
+        date(2026, 12, 14),
+        now_utc=datetime(2026, 12, 14, 6, 15, tzinfo=timezone.utc),
+        allow_partial_today=True,
+    )
+    assert all(e == date(2026, 12, 14) for _, _, e in calls)

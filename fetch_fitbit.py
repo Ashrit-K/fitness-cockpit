@@ -199,15 +199,21 @@ def parse_vo2(points: list[dict]) -> dict[str, dict]:
     return out
 
 
-def parse_sleep(points: list[dict]) -> dict[str, dict]:
+def parse_sleep(points: list[dict], now_utc: datetime | None = None) -> dict[str, dict]:
     """Parse Google Health v4 `sleep` dataPoints, bucketed to IST wake day.
 
     When multiple sessions share a wake day, prefers `metadata.main`/`mainSleep`
-    and breaks ties by longest `minutesAsleep`.
+    and breaks ties by longest `minutesAsleep`. When `now_utc` is provided,
+    skips in-progress records and short recent/pre-dawn fragments so an
+    unfinished night is never ingested as a full night's sleep.
     """
     candidates: dict[str, list[tuple[int, int, dict]]] = {}
+    now_ist = now_utc.astimezone(IST_TZ) if now_utc is not None else None
     for pt in points or []:
         block = pt.get("sleep") or {}
+        meta = block.get("metadata") or {}
+        if meta.get("inProgress") is True or meta.get("isInProgress") is True:
+            continue
         interval = block.get("interval") or {}
         start_dt = _parse_iso(interval.get("startTime"))
         end_dt = _parse_iso(interval.get("endTime"))
@@ -239,6 +245,17 @@ def parse_sleep(points: list[dict]) -> dict[str, dict]:
 
         if sleep_min is None or sleep_min <= 0:
             continue
+        if now_utc is not None and now_ist is not None:
+            age = now_utc - end_dt
+            if age < timedelta(minutes=90) and sleep_min < 240:
+                continue
+            if (
+                wake_day == now_ist.date()
+                and end_ist.hour < 6
+                and sleep_min < 180
+                and now_ist.hour < 11
+            ):
+                continue
 
         rec = {"sleep_min": sleep_min}
         if in_bed_min is not None and in_bed_min > 0:
@@ -735,9 +752,14 @@ def fetch_all(
     start_date: date,
     end_date: date,
     existing_by_date: dict[str, dict] | None = None,
+    now_utc: datetime | None = None,
+    allow_partial_today: bool = False,
 ) -> dict[str, dict]:
     merged: dict[str, dict] = {}
     existing_by_date = existing_by_date or {}
+    now_utc = now_utc or datetime.now(timezone.utc)
+    now_ist = now_utc.astimezone(IST_TZ)
+    today_ist = now_ist.date()
 
     def _absorb(parsed: dict[str, dict]):
         for d, fields in parsed.items():
@@ -765,7 +787,7 @@ def fetch_all(
     sleep_windows: dict[str, tuple[str, str]] = {}
     try:
         sleep_pts = fetch_data_points(access_token, "sleep", _sleep_filter(start_date, end_date))
-        parsed_sleep = parse_sleep(sleep_pts)
+        parsed_sleep = parse_sleep(sleep_pts, now_utc=now_utc)
         for d, rec in parsed_sleep.items():
             win = rec.pop("_sleep_window", None)
             if win and win[0] and win[1]:
@@ -798,15 +820,21 @@ def fetch_all(
             else:
                 raise
 
-    for dtype, chunk_days in ROLLUP_CHUNKS.items():
-        try:
-            pts = fetch_daily_rollup(access_token, dtype, start_date, end_date, chunk_days)
-            _absorb(parse_rollup(pts, dtype))
-        except urllib.error.HTTPError as exc:
-            if exc.code in (403, 404):
-                print(f"warning: skipping {dtype} (HTTP {exc.code})", file=sys.stderr)
-            else:
-                raise
+    rollup_end = (
+        end_date
+        if (allow_partial_today or now_ist.hour >= 22)
+        else min(end_date, today_ist - timedelta(days=1))
+    )
+    if start_date <= rollup_end:
+        for dtype, chunk_days in ROLLUP_CHUNKS.items():
+            try:
+                pts = fetch_daily_rollup(access_token, dtype, start_date, rollup_end, chunk_days)
+                _absorb(parse_rollup(pts, dtype))
+            except urllib.error.HTTPError as exc:
+                if exc.code in (403, 404):
+                    print(f"warning: skipping {dtype} (HTTP {exc.code})", file=sys.stderr)
+                else:
+                    raise
 
     try:
         ex_pts = fetch_exercises(access_token, start_date, end_date)
@@ -861,7 +889,13 @@ def main(argv=None):
 
     access_token = refresh_access_token(*creds)
     existing_by_date = {r["d"]: r for r in existing if r.get("d")}
-    incoming = fetch_all(access_token, start_date, end_date, existing_by_date=existing_by_date)
+    incoming = fetch_all(
+        access_token,
+        start_date,
+        end_date,
+        existing_by_date=existing_by_date,
+        allow_partial_today=bool(args.end),
+    )
     merged = merge_days(existing, incoming)
     _save_atomic(out_path, merged)
     print(f"fetched Fitbit Air ({start_date} -> {end_date}): {len(incoming)} days updated, {len(merged)} total in {out_path.name}")

@@ -3336,7 +3336,7 @@
     var up = new Date(D.updated_at), ist = new Date(up.getTime() + 5.5 * 3600000);
     var stamp = ist.getUTCDate() + " " + MONTHS[ist.getUTCMonth()] + " " + String(ist.getUTCHours()).padStart(2, "0") + ":" + String(ist.getUTCMinutes()).padStart(2, "0") + " IST";
     txt("top-upd", stamp);
-    txt("footer-updated", "Pipeline last ran " + stamp + " · refreshes every 6 hours (09:00, 15:00, 21:00, 03:00 IST).");
+    txt("footer-updated", "Pipeline last ran " + stamp + " · refreshes 3× daily while awake (11:45, 16:45, 22:45 IST).");
 
     renderPulse(D, st);
 

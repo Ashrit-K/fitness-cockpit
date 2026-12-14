@@ -4,7 +4,7 @@ Instructions for AI coding agents working in `/Users/ashrit/dev/weight-tracker` 
 
 ## Project Overview
 
-`fitness-cockpit` is a static, zero-framework personal training, body-composition, and recovery instrument panel rebuilt every 6 hours (`09:00`, `15:00`, `21:00`, `03:00 IST`) by GitHub Actions. It joins Liftosaur strength/bodyweight/tape logs with Fitbit Air physiology/sleep/NEAT telemetry from Google Health API v4, automatically classifies bodyweight regime (`cut` / `maintain` / `gain`), bundles the computed report into a PIN-encrypted `report.enc`, and renders client-side in vanilla SVG across a progressive-disclosure `v1` (`index.html`) and preserved classic `v0` (`v0.html`).
+`fitness-cockpit` is a static, zero-framework personal training, body-composition, and recovery instrument panel rebuilt 3× daily while awake (`11:45`, `16:45`, `22:45 IST`) by GitHub Actions. It joins Liftosaur strength/bodyweight/tape logs with Fitbit Air physiology/sleep/NEAT telemetry from Google Health API v4, automatically classifies bodyweight regime (`cut` / `maintain` / `gain`), bundles the computed report into a PIN-encrypted `report.enc`, and renders client-side in vanilla SVG across a progressive-disclosure `v1` (`index.html`) and preserved classic `v0` (`v0.html`).
 
 ## Architecture & File Map
 
@@ -60,6 +60,7 @@ Each pipeline stage reads JSON files and writes JSON files so stages run indepen
   - Live response fields: `steps.countSum`, `activeZoneMinutes.{sumInFatBurnHeartZone, sumInCardioHeartZone, sumInPeakHeartZone}`, `activeMinutes.activeMinutesRollupByActivityLevel`, `totalCalories.kcalSum`, `dailyHeartRateVariability.{entropy, nonRemHeartRateBeatsPerMinute, deepSleepRootMeanSquareOfSuccessiveDifferencesMilliseconds}`, `sleep.{stages, shortAwakenings}`. `daily-vo2-max` is a `GET /dataPoints` type (not rollup). `daily-cardio-load` and `daily-readiness` return HTTP 400 (not exposed on v4).
   - `SCHEMA_VERSION = 2` in `fetch_fitbit.py`: when an older `fitbit.json` cache lacks `schema_version >= 2`, `fetch_fitbit.py` automatically runs one full 120d backfill on CI and persists `"schema_version": 2` so subsequent runs stay fast incremental syncs.
   - Preserve explicit `"0"` values as `0`; omit keys on unworn days where the API omits the metric sub-object.
+  - **In-progress sleep & partial-day rollup guards:** `parse_sleep(points, now_utc=...)` skips `inProgress` sleep records, short (`<240 min`) sessions ending within 90 minutes of fetch time, and short (`<180 min`) pre-dawn (`<06:00 IST`) fragments before `11:00 IST`. Day-long cumulative rollups (`steps`, `active-zone-minutes`, `total-calories`, `active-minutes`) cap at `yesterday_ist` before `22:00 IST` in `fetch_fitbit.py`, and `report.py` also excludes any incomplete `updated_at` IST day (`hour < 22`) from cumulative 7d averages while keeping completed overnight metrics (`hrv`, `rhr`, `sleep`, guardrails).
   - OAuth consent screen must remain **In Production** (personal unverified) with Authorized domain `ashrit-k.github.io`; apps left in **Testing** expire refresh tokens every 7 days.
 
 ## Visual & UI Design Guidelines (`index.html`)
