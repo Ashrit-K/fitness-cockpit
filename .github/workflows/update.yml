@@ -2,10 +2,10 @@ name: Update Weight Chart
 
 on:
   schedule:
-    # Run 3x daily during waking IST hours (11:45, 16:45, 22:45 IST).
+    # Run 5x daily (every 3h) during waking IST hours (11:15, 14:15, 17:15, 20:15, 23:15 IST).
     # Avoids overnight/pre-wakeup runs (sleep ends ~09:00–11:00 IST) so Fitbit
     # sleep sessions are finalized and morning/mid-sleep fragments are never cut off.
-    - cron: "15 6,11,17 * * *"
+    - cron: "45 5,8,11,14,17 * * *"
   workflow_dispatch:
 
 permissions:

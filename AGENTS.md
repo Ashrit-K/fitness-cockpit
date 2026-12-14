@@ -4,7 +4,7 @@ Instructions for AI coding agents working in `/Users/ashrit/dev/weight-tracker` 
 
 ## Project Overview
 
-`fitness-cockpit` is a static, zero-framework personal training, body-composition, and recovery instrument panel rebuilt 3× daily while awake (`11:45`, `16:45`, `22:45 IST`) by GitHub Actions. It joins Liftosaur strength/bodyweight/tape logs with Fitbit Air physiology/sleep/NEAT telemetry from Google Health API v4, automatically classifies bodyweight regime (`cut` / `maintain` / `gain`), bundles the computed report into a PIN-encrypted `report.enc`, and renders client-side in vanilla SVG across a progressive-disclosure `v1` (`index.html`) and preserved classic `v0` (`v0.html`).
+`fitness-cockpit` is a static, zero-framework personal training, body-composition, and recovery instrument panel rebuilt 5× daily while awake (`11:15`, `14:15`, `17:15`, `20:15`, `23:15 IST`) by GitHub Actions. It joins Liftosaur strength/bodyweight/tape logs with Fitbit Air physiology/sleep/NEAT telemetry from Google Health API v4, automatically classifies bodyweight regime (`cut` / `maintain` / `gain`), bundles the computed report into a PIN-encrypted `report.enc`, and renders client-side in vanilla SVG across a progressive-disclosure `v1` (`index.html`) and preserved classic `v0` (`v0.html`).
 
 ## Architecture & File Map
 
