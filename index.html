@@ -458,6 +458,8 @@
   }
   .agate-stage .agate-dial-svg { width: 100%; max-width: 440px; height: auto; display: block; overflow: visible; }
   .agate-stage .agate-ribbon-svg { width: 100%; max-width: 410px; height: auto; display: block; margin-top: 2px; overflow: visible; }
+  .agate-stage .vol-dial-svg { width: 100%; max-width: 490px; height: auto; display: block; overflow: visible; }
+  .agate-stage .vol-ribbon-svg { width: 100%; max-width: 420px; height: auto; display: block; margin-top: 2px; overflow: visible; }
   .agate-stage svg text { user-select: none; }
   .agate-foot {
     margin: 2px 0 0; font-family: var(--mono); font-size: 11px; color: #8fa3bc;
@@ -496,6 +498,17 @@
   .agate-row-r { text-align: right; font-family: var(--mono); flex: none; }
   .agate-val { font-size: 14.5px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
   .agate-pct { font-size: 11px; color: var(--ink-2); margin-top: 2px; white-space: nowrap; }
+  .vol-agate-rows { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  @media (max-width: 860px) and (min-width: 561px) {
+    .vol-agate-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  }
+  .agate-row.vol-compact { padding: 6px 10px; min-height: max(44px, var(--target-size)); gap: 8px; }
+  .agate-row.vol-compact .agate-bar { height: 28px; }
+  .agate-row.vol-compact .agate-name { font-size: 13px; }
+  .agate-row.vol-compact .agate-sub { font-size: 11px; margin-top: 1px; }
+  .agate-row.vol-compact .agate-val { font-size: 13.5px; }
+  .agate-row.vol-compact .agate-pct { font-size: 10.5px; margin-top: 1px; }
+  .agate-row.vol-vtaper { border-color: color-mix(in oklab, var(--accent) 36%, var(--edge)); }
   @media (max-width: 480px) {
     .agate-stage { padding: 8px 6px 8px; }
     .agate-row { padding: 9px 10px; }
@@ -557,38 +570,6 @@
   .split-legend span { display: inline-flex; align-items: center; gap: 6px; }
   .split-legend i { width: 9px; height: 9px; border-radius: 3px; display: block; }
   .split-legend b { font-family: var(--mono); color: var(--ink); }
-
-  /* ---------- Horizontal Muscle Volume Bullet Bars ---------- */
-  .vol-list { display: flex; flex-direction: column; gap: 9px; }
-  .vol-row {
-    display: grid; grid-template-columns: 92px 1fr 118px; gap: 10px; align-items: center;
-    padding: 8px 10px; border-radius: 9px; background: var(--raised);
-    border: 1px solid var(--edge);
-  }
-  .vol-row.key { border-color: color-mix(in oklab, var(--accent) 45%, var(--edge)); }
-  @container (max-width: 460px) {
-    .vol-row { grid-template-columns: 80px 1fr 94px; gap: 8px; padding: 8px; }
-  }
-  .vol-name { font-size: 12.5px; font-weight: 650; color: var(--ink); }
-  .vol-name small { display: block; font-family: var(--mono); font-size: 9.5px; color: var(--accent); font-weight: 500; }
-  .vol-right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-  .vol-num { font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--ink); }
-  .vol-num small { font-size: 10.5px; font-weight: 500; color: var(--muted); }
-  .hm-track-wrap { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-  .hm-track {
-    position: relative; height: 10px; border-radius: 999px; background: var(--grid);
-    overflow: hidden;
-  }
-  .hm-zone {
-    position: absolute; top: 0; bottom: 0; border-radius: 4px;
-    background: color-mix(in oklab, var(--ink) 14%, transparent);
-    border-inline: 1px dashed color-mix(in oklab, var(--muted) 48%, transparent);
-  }
-  .hm-scale {
-    display: flex; justify-content: space-between; gap: 6px;
-    font-family: var(--mono); font-size: 9.5px; color: var(--muted); line-height: 1.2;
-  }
-  .hm-scale span { white-space: nowrap; }
 
   /* ---------- Native <details> progressive drawers ---------- */
   .drawer-group { display: flex; flex-direction: column; gap: 9px; }
@@ -736,7 +717,7 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   @media (forced-colors: active) {
-    .card, .ring-card, .win-card, .agate-row, .vol-row, details.drawer { border: 1px solid CanvasText; }
+    .card, .ring-card, .win-card, .agate-row, details.drawer { border: 1px solid CanvasText; }
     .tablist [role="tab"][aria-selected="true"]::after { border-block-end-color: Highlight; }
   }
 
@@ -983,24 +964,24 @@
       <!-- TAB 3: TRAINING -->
       <div role="tabpanel" id="panel-training" aria-labelledby="tab-training" hidden="until-found">
         <div class="tab-body">
+          <article class="card">
+            <p class="card-h">Weekly volume vs. landmarks <span class="r" id="meters-r">—</span></p>
+            <p class="chart-cap" id="vol-cap">6-week muscle volume cross-section against RP landmarks — inner ring is 6 wk ago, rim is current week, outer caps show landmark zone. V-taper groups marked ★.</p>
+            <div id="v1-meters"></div>
+          </article>
+
           <div class="grid">
-            <article class="card p7">
-              <p class="card-h">Weekly volume vs. landmarks <span class="r" id="meters-r">Shaded = MAV sweet spot</span></p>
-              <p class="chart-cap" id="vol-cap">Effective sets per muscle group (1.0 direct + 0.5 assisting). V-taper priority groups are listed first.</p>
-              <div class="vol-list" id="v1-meters"></div>
-            </article>
-            <article class="card p5">
+            <article class="card p4">
               <p class="card-h">Anatomy map <span class="r" id="body-r">—</span></p>
               <div class="scale" id="scale-body"></div>
               <div id="v1-body"></div>
             </article>
+            <article class="card p8">
+              <p class="card-h">Current block ramp <span class="r" id="block-r">—</span></p>
+              <div class="readout" id="ro-block"></div>
+              <div id="v1-block"></div>
+            </article>
           </div>
-
-          <article class="card">
-            <p class="card-h">Current block ramp <span class="r" id="block-r">—</span></p>
-            <div class="readout" id="ro-block"></div>
-            <div id="v1-block"></div>
-          </article>
 
           <article class="card">
             <p class="card-h"><span id="pat-h">Strength by movement pattern</span> <span class="r" id="pat-r">—</span></p>
@@ -1184,6 +1165,9 @@
     setTheme(root.getAttribute("data-theme") === "light" ? "dark" : "light");
     if (LAST_DATA && LAST_DATA.recovery) {
       draw("v1-health-monitor", function () { renderHealthMonitor(LAST_DATA.recovery); });
+    }
+    if (LAST_DATA && LAST_DATA.weekly) {
+      drawVolumeCard(LAST_DATA);
     }
   });
 
@@ -2785,27 +2769,444 @@
 
   /* =================================================== TAB 3: TRAINING */
 
-  function renderHorizontalMeters(w, vt, anchor, partial, prevIdx) {
+  /* Two-sided RP Goldilocks extension of 3B Sapphire -> Glacier:
+     0.00 Idle -> 0.18 Under MEV (Cold Slate) -> 0.32 At MEV (Calm Sapphire)
+     -> 0.55..0.78 In MAV (Sky Azure -> Bright Glacier Sweet Spot)
+     -> 0.90 Near MRV (Amber) -> 1.04..1.30 Over MRV (Flame Orange -> Crimson) */
+  var VOL_PIN = null;
+  var VOL_ORDER = ["Back", "Shoulders", "Chest", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Core"];
+  var VOL_PALETTE = {
+    stops: [
+      [0.00, "#1e293b"],
+      [0.18, "#3b4d66"],
+      [0.32, "#1e6ea8"],
+      [0.55, "#0ea5e9"],
+      [0.78, "#38bdf8"],
+      [0.90, "#f59e0b"],
+      [1.04, "#f97316"],
+      [1.30, "#9a1b26"]
+    ],
+    darkInk: [
+      [0.00, "#94a3b8"],
+      [0.18, "#93acc9"],
+      [0.32, "#60b5f5"],
+      [0.55, "#38bdf8"],
+      [0.78, "#7dd3fc"],
+      [0.90, "#fbbf24"],
+      [1.04, "#fb923c"],
+      [1.30, "#fb7185"]
+    ],
+    lightInk: [
+      [0.00, "#475569"],
+      [0.18, "#334155"],
+      [0.32, "#1d4ed8"],
+      [0.55, "#0369a1"],
+      [0.78, "#026aa7"],
+      [0.90, "#b45309"],
+      [1.04, "#c2410c"],
+      [1.30, "#9f1239"]
+    ]
+  };
+  function volInterp(stops, t) {
+    var v = agateClamp(t == null ? 0 : t, stops[0][0], stops[stops.length - 1][0]);
+    for (var i = 0; i < stops.length - 1; i++) {
+      var a0 = stops[i][0], a1 = stops[i + 1][0];
+      if (v >= a0 && v <= a1) {
+        var f = (v - a0) / (a1 - a0), c0 = agateHexRgb(stops[i][1]), c1 = agateHexRgb(stops[i + 1][1]);
+        return agateRgbHex(c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f, c0[2] + (c1[2] - c0[2]) * f);
+      }
+    }
+    return stops[stops.length - 1][1];
+  }
+  function volColor(t) { return volInterp(VOL_PALETTE.stops, t); }
+  function volInkDark(t) { return volInterp(VOL_PALETTE.darkInk, t); }
+  function volInkRow(t) { return volInterp(root.getAttribute("data-theme") === "light" ? VOL_PALETTE.lightInk : VOL_PALETTE.darkInk, t); }
+  function volArcStroke(cx, cy, r, a0, a1) {
+    var p0 = agatePolar(cx, cy, r, a0), p1 = agatePolar(cx, cy, r, a1);
+    var large = (a1 - a0) > Math.PI ? 1 : 0;
+    return "M" + p0.x.toFixed(1) + " " + p0.y.toFixed(1) + " A" + r.toFixed(1) + " " + r.toFixed(1) + " 0 " + large + " 1 " + p1.x.toFixed(1) + " " + p1.y.toFixed(1);
+  }
+  function volNorm(sets, lm) {
+    if (sets <= 0) return 0.0;
+    if (lm.mev > 0 && sets < lm.mev) return 0.05 + 0.20 * (sets / lm.mev);
+    if (sets < lm.mav_low) return 0.25 + 0.20 * ((sets - lm.mev) / Math.max(1, lm.mav_low - lm.mev));
+    if (sets <= lm.mav_high) return 0.45 + 0.35 * ((sets - lm.mav_low) / Math.max(1, lm.mav_high - lm.mav_low));
+    if (sets <= lm.mrv) return 0.80 + 0.20 * ((sets - lm.mav_high) / Math.max(1, lm.mrv - lm.mav_high));
+    return 1.00 + 0.32 * agateClamp((sets - lm.mrv) / Math.max(4, 0.4 * lm.mrv), 0, 1);
+  }
+  function volState(sets, lm) {
+    if (sets <= 0) return "Idle";
+    if (sets < lm.mev) return "Under MEV";
+    if (sets < lm.mav_low) return "At MEV";
+    if (sets <= lm.mav_high) return "In MAV";
+    if (sets <= lm.mrv) return "Near MRV";
+    return "Over MRV";
+  }
+
+  function drawVolumeCard(D) {
+    var w = D.weekly;
+    if (!w || !w.weeks || !w.weeks.length) { unavailable("v1-meters", "no weekly training data"); return; }
+    var last = w.current === undefined ? w.weeks.length - 1 : w.current;
+    var isFallbackLatest = Boolean(w.current_week_empty && w.latest !== undefined && w.latest !== last);
+    var anchor = isFallbackLatest ? w.latest : last;
+    var prev = Math.max(0, anchor - 1);
+    var expect = w.days_expected || (D.block ? D.block.days_per_week : 0);
+    var partial = !isFallbackLatest && expect > 0 && expect <= 7 && (w.days_done || 0) < expect;
+    draw("v1-meters", function () { renderVolumeCorona(w, D.vtaper || [], anchor, partial, prev, expect, isFallbackLatest); });
+  }
+
+  function renderVolumeCorona(w, vt, anchor, partial, prevIdx, expect, isFallbackLatest) {
     var host = document.getElementById("v1-meters"); host.innerHTML = "";
-    var order = vt.concat(GROUPS.filter(function (g) { return vt.indexOf(g) < 0; }));
-    order.forEach(function (g) {
-      var now = w.sets[g][anchor] || 0, prev = w.sets[g][prevIdx] || 0;
+    var setsMap = w.sets || {};
+    var order = VOL_ORDER.filter(function (g) { return setsMap[g] !== undefined; });
+    GROUPS.forEach(function (g) { if (setsMap[g] !== undefined && order.indexOf(g) < 0) order.push(g); });
+    if (!order.length) throw new Error("no weekly muscle volume");
+
+    var performed = (w.performed && w.performed[anchor]) || 0;
+    var anchorLbl = w.weeks[anchor] ? shortDate(w.weeks[anchor]) : "—";
+    if (isFallbackLatest) {
+      txt("meters-r", "Last active wk (" + anchorLbl + ") · this wk 0 sets");
+    } else if (partial) {
+      txt("meters-r", "Wk of " + anchorLbl + " · day " + (w.days_done || 0) + "/" + expect);
+    } else {
+      txt("meters-r", "Wk of " + anchorLbl + " · " + performed + " sets");
+    }
+
+    /* 6-week window ending at anchor (pad leading slots with 0 if history < 6 wks) */
+    var wkIndices = [], wkLabels = [];
+    for (var off = 5; off >= 0; off--) {
+      var wi = anchor - off;
+      wkIndices.push(wi);
+      wkLabels.push(wi >= 0 && w.weeks[wi] ? shortDate(w.weeks[wi]) : "—");
+    }
+
+    var items = order.map(function (g) {
       var lm = LM[g] || { mev: 8, mav_low: 10, mav_high: 18, mrv: 22 };
-      var st = bandState(now, g, partial), col = bandColor(now, g, partial);
-      var maxS = Math.max(lm.mrv + 4, now + 2, 22);
-      var pct = function (v) { return Math.max(0, Math.min(100, v / maxS * 100)); };
-      var bCls = st === "on target" || st === "near max" || st === "at MEV" ? "good" : st === "low" ? "warn" : "";
-      var row = document.createElement("div"); row.className = "vol-row" + (vt.indexOf(g) >= 0 ? " key" : "");
-      row.innerHTML =
-        '<div class="vol-name">' + g + (vt.indexOf(g) >= 0 ? "<small>V-taper</small>" : "") + '</div>' +
-        '<div class="hm-track-wrap"><div class="hm-track">' +
-          '<div class="hm-zone" style="left:' + pct(lm.mav_low).toFixed(1) + '%;width:' + Math.max(4, pct(lm.mav_high) - pct(lm.mav_low)).toFixed(1) + '%"></div>' +
-          (now > 0 ? '<div style="position:absolute;top:0;bottom:0;left:0;border-radius:999px;background:' + col + ';width:' + pct(now).toFixed(1) + '%;opacity:' + (partial ? 0.72 : 0.95) + '"></div>' : "") +
-        '</div><div class="hm-scale"><span>MEV ' + lm.mev + '</span><span>MAV ' + lm.mav_low + '–' + lm.mav_high + '</span><span>MRV ' + lm.mrv + '</span></div></div>' +
-        '<div class="vol-right"><span class="vol-num">' + fmtSet(now) + ' <small>sets</small></span><span class="badge ' + bCls + '">' + st + "</span></div>";
-      tipOn(row, tk(g) + tv("<b>" + fmtSet(now) + " effective sets</b> (" + w.direct[g][anchor] + " direct + " + w.indirect[g][anchor] + " assist)<br>Last week: " + fmtSet(prev) + " sets"));
-      host.appendChild(row);
+      var isVt = vt.indexOf(g) >= 0;
+      var wks = [], directs = [], indirects = [], norms = [];
+      wkIndices.forEach(function (wi) {
+        var sv = wi >= 0 && setsMap[g] && setsMap[g][wi] != null ? setsMap[g][wi] : 0;
+        var dv = wi >= 0 && w.direct && w.direct[g] && w.direct[g][wi] != null ? w.direct[g][wi] : 0;
+        var iv = wi >= 0 && w.indirect && w.indirect[g] && w.indirect[g][wi] != null ? w.indirect[g][wi] : 0;
+        wks.push(sv); directs.push(dv); indirects.push(iv); norms.push(volNorm(sv, lm));
+      });
+      var now = wks[5], prev = prevIdx >= 0 && setsMap[g] && setsMap[g][prevIdx] != null ? setsMap[g][prevIdx] : 0;
+      return {
+        key: g, label: g + (isVt ? " ★" : ""), short: g, vtaper: isVt, lm: lm,
+        wks: wks, directs: directs, indirects: indirects, norms: norms,
+        now: now, prev: prev, delta: Math.round((now - prev) * 10) / 10,
+        t: norms[5], state: volState(now, lm)
+      };
     });
+
+    if (VOL_PIN && !items.some(function (it) { return it.key === VOL_PIN; })) VOL_PIN = null;
+    var itemByKey = {};
+    items.forEach(function (it) { itemByKey[it.key] = it; });
+
+    var totalEff = Math.round(items.reduce(function (a, x) { return a + x.now; }, 0) * 10) / 10;
+    var inZone = items.filter(function (x) { return x.state === "In MAV" || x.state === "At MEV"; }).length;
+    var over = items.filter(function (x) { return x.state === "Over MRV"; }).length;
+    var under = items.filter(function (x) { return x.state === "Under MEV" || x.state === "Idle"; }).length;
+    var avgT = items.reduce(function (a, x) { return a + x.t; }, 0) / items.length;
+    var defBotTxt = partial ? ("day " + (w.days_done || 0) + "/" + expect) : (over ? over + " over MRV" : inZone + "/" + items.length + " in zone");
+    var defBotFill = partial ? "#7dd3fc" : (over ? "#fb923c" : "#7dd3fc");
+
+    function tipFor(it, wkIdx) {
+      var isWk = wkIdx != null;
+      var sv = isWk ? it.wks[wkIdx] : it.now;
+      var tvVal = isWk ? it.norms[wkIdx] : it.t;
+      var dv = isWk ? it.directs[wkIdx] : it.directs[5];
+      var iv = isWk ? it.indirects[wkIdx] : it.indirects[5];
+      var stLbl = volState(sv, it.lm);
+      var head = it.label + " · " + (isWk ? (wkLabels[wkIdx] === "—" ? "No data" : "Wk of " + wkLabels[wkIdx]) : ("Wk of " + anchorLbl + (partial ? " (in progress)" : "")));
+      var out = tk(head) +
+        tv('Volume: <b style="color:' + volInkDark(tvVal) + '">' + fmtSet(sv) + " eff sets (" + stLbl + ")</b>") +
+        tv("Split: " + dv + " direct + " + iv + " assist (0.5×)") +
+        tv("Landmarks: MEV " + it.lm.mev + " · MAV " + it.lm.mav_low + "–" + it.lm.mav_high + " · MRV " + it.lm.mrv);
+      if (!isWk) {
+        out += tv("vs last wk: " + (it.delta >= 0 ? "+" : "−") + fmtSet(Math.abs(it.delta)) + " sets");
+      }
+      return out;
+    }
+
+    var grid = document.createElement("div");
+    grid.className = "agate-grid";
+
+    /* ---------- Left: Obsidian #080c13 Stage (6-Week Volume Agate Corona + #3 Wave Ribbon) ---------- */
+    var stage = document.createElement("div");
+    stage.className = "agate-stage";
+
+    var W = 540, H = 460, cx = 270, cy = 232;
+    var rHub = 42, rMax = 136, innerR = rHub + 4, spanR = rMax - innerR;
+    var n = items.length, step = (2 * Math.PI) / n;
+    var dialAria = "6-week muscle volume Agate Corona for week of " + anchorLbl + ": " +
+      performed + " performed sets, " + fmtSet(totalEff) + " effective sets across " + n + " muscle groups (" +
+      inZone + " in zone, " + over + " over MRV, " + under + " under MEV).";
+    var s = el("svg", { viewBox: "0 0 " + W + " " + H, class: "vol-dial-svg", role: "img", "aria-label": dialAria });
+    var defs = el("defs");
+
+    var clip = el("clipPath", { id: "fcVol-clip" });
+    clip.appendChild(el("circle", { cx: cx, cy: cy, r: rMax }));
+    defs.appendChild(clip);
+
+    var flt = el("filter", { id: "fcVol-blur", x: "-10%", y: "-10%", width: "120%", height: "120%" });
+    flt.appendChild(el("feGaussianBlur", { stdDeviation: "2.2" }));
+    defs.appendChild(flt);
+
+    var slices = 90, dAng = (2 * Math.PI) / slices, sliceRefs = [];
+    for (var k = 0; k < slices; k++) {
+      var a0 = -Math.PI / 2 + k * dAng, aMid = a0 + dAng * 0.5, a1 = a0 + dAng + 0.015;
+      var rel = ((aMid + Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+      var fIdx = rel / step, i0 = Math.floor(fIdx) % n, i1 = (i0 + 1) % n, frac = fIdx - Math.floor(fIdx);
+      var u = (1 - Math.cos(Math.PI * frac)) * 0.5;
+      var nearKey = frac < 0.5 ? items[i0].key : items[i1].key;
+
+      var gid = "fcVol-sl-" + k;
+      var rg = el("radialGradient", { id: gid, cx: cx, cy: cy, r: rMax, gradientUnits: "userSpaceOnUse" });
+      for (var st = 0; st < 6; st++) {
+        var tMix = items[i0].norms[st] + (items[i1].norms[st] - items[i0].norms[st]) * u;
+        var rStop = innerR + (st / 5) * spanR;
+        rg.appendChild(el("stop", { offset: (rStop / rMax * 100).toFixed(2) + "%", "stop-color": volColor(tMix) }));
+      }
+      defs.appendChild(rg);
+      sliceRefs.push({ gid: gid, a0: a0, a1: a1, nearKey: nearKey, node: null });
+    }
+    s.appendChild(defs);
+
+    /* Outer bezel */
+    s.appendChild(el("circle", { cx: cx, cy: cy, r: rMax + 15, fill: "#080c13", stroke: "#1e293b", "stroke-width": 1.5 }));
+
+    /* 360-degree continuous mineral agate disc */
+    var agateG = el("g", { "clip-path": "url(#fcVol-clip)" });
+    var blurG = el("g", { filter: "url(#fcVol-blur)" });
+    sliceRefs.forEach(function (sl) {
+      var pNode = el("path", { d: agateArcSector(cx, cy, innerR - 3, rMax + 4, sl.a0, sl.a1), fill: "url(#" + sl.gid + ")", "fill-opacity": "0.94" });
+      sl.node = pNode;
+      blurG.appendChild(pNode);
+    });
+    agateG.appendChild(blurG);
+
+    /* Weekly growth rings (Wk 2, Wk 4, and crisp dashed white Current Week boundary) */
+    [1, 3, 4].forEach(function (wIdx) {
+      var isCur = wIdx === 4, rBase = innerR + ((wIdx + 1) / 6) * spanR, pts = [];
+      for (var p = 0; p < 90; p++) {
+        var a = -Math.PI / 2 + (p / 90) * 2 * Math.PI;
+        var rel = ((a + Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+        var fIdx = rel / step, i0 = Math.floor(fIdx) % n, i1 = (i0 + 1) % n, frac = fIdx - Math.floor(fIdx);
+        var u = (1 - Math.cos(Math.PI * frac)) * 0.5;
+        var tLoc = items[i0].norms[wIdx] + (items[i1].norms[wIdx] - items[i0].norms[wIdx]) * u;
+        pts.push(agatePolar(cx, cy, rBase + (tLoc - 0.5) * 3.0, a));
+      }
+      var cAttrs = {
+        d: agateClosedSpline(pts), fill: "none",
+        stroke: isCur ? "#f8fafc" : "#080c13",
+        "stroke-opacity": isCur ? 0.85 : 0.26,
+        "stroke-width": isCur ? 1.6 : 1.0
+      };
+      if (isCur) cAttrs["stroke-dasharray"] = "5 4";
+      agateG.appendChild(el("path", cAttrs));
+    });
+    s.appendChild(agateG);
+
+    /* Meridians, 60 week hit sectors, 10 outer landmark caps, and spoke labels */
+    var sectorHalf = step * 0.45, dr = spanR / 6;
+    var spokeRefs = {};
+    items.forEach(function (it, i) {
+      var ang = -Math.PI / 2 + i * step;
+      var pIn = agatePolar(cx, cy, innerR, ang), pOut = agatePolar(cx, cy, rMax, ang);
+      var mer = el("line", { x1: pIn.x.toFixed(1), y1: pIn.y.toFixed(1), x2: pOut.x.toFixed(1), y2: pOut.y.toFixed(1), stroke: "#f8fafc", "stroke-opacity": 0.16, "stroke-width": 1 });
+      s.appendChild(mer);
+
+      for (var wk = 0; wk < 6; wk++) {
+        (function (wIdx) {
+          var hit = el("path", { d: agateArcSector(cx, cy, innerR + wIdx * dr, innerR + (wIdx + 1) * dr, ang - sectorHalf, ang + sectorHalf), fill: "transparent", class: "agate-petal" });
+          tipOn(hit, tipFor(it, wIdx));
+          hit.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") setFocus(it.key); });
+          hit.addEventListener("click", function () { VOL_PIN = VOL_PIN === it.key ? null : it.key; setFocus(VOL_PIN); });
+          s.appendChild(hit);
+        })(wk);
+      }
+
+      var rCap = rMax + 8, capHalf = step * 0.34, capCol = volColor(it.t), inkCol = volInkDark(it.t);
+      var rimCap = el("path", { d: volArcStroke(cx, cy, rCap, ang - capHalf, ang + capHalf), fill: "none", stroke: capCol, "stroke-width": 5, "stroke-linecap": "round", class: "agate-petal" });
+      tipOn(rimCap, tipFor(it, null));
+      rimCap.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") setFocus(it.key); });
+      rimCap.addEventListener("click", function () { VOL_PIN = VOL_PIN === it.key ? null : it.key; setFocus(VOL_PIN); });
+      s.appendChild(rimCap);
+
+      var pm = agatePolar(cx, cy, rCap, ang);
+      var capDot = el("circle", { cx: pm.x.toFixed(1), cy: pm.y.toFixed(1), r: 2.3, fill: "#f8fafc", opacity: 0.95 });
+      s.appendChild(capDot);
+
+      var lp = agatePolar(cx, cy, rMax + 30, ang);
+      var tAnchor = Math.abs(Math.cos(ang)) < 0.22 ? "middle" : Math.cos(ang) > 0 ? "start" : "end";
+      var lblName = el("text", { x: lp.x.toFixed(1), y: (lp.y - 3).toFixed(1), "text-anchor": tAnchor, "font-size": 12, "font-weight": 700, fill: it.vtaper ? "#e0f2fe" : "#f8fafc" }, it.label);
+      var lblVal = el("text", { x: lp.x.toFixed(1), y: (lp.y + 12).toFixed(1), "text-anchor": tAnchor, "font-size": 12, "font-weight": 700, fill: inkCol, "font-family": "ui-monospace, monospace" }, fmtSet(it.now) + "s");
+      s.appendChild(lblName);
+      s.appendChild(lblVal);
+      spokeRefs[it.key] = { mer: mer, rimCap: rimCap, capDot: capDot, lblName: lblName, lblVal: lblVal };
+    });
+
+    s.appendChild(el("circle", { cx: cx, cy: cy, r: rMax, fill: "none", stroke: "#1e293b", "stroke-width": 1.2 }));
+
+    /* Center Hub */
+    var hubGlow = el("circle", { cx: cx, cy: cy, r: rHub + 3.5, fill: volColor(avgT), "fill-opacity": 0.18 });
+    var hubRing = el("circle", { cx: cx, cy: cy, r: rHub, fill: "#080c13", stroke: volColor(avgT), "stroke-width": 2.2 });
+    var hubTop = el("text", { x: cx, y: cy - 11, "text-anchor": "middle", "font-size": 12, fill: "#8fa3bc", "font-family": "ui-monospace, monospace" }, performed + " PERF");
+    var hubMain = el("text", { x: cx, y: cy + 7, "text-anchor": "middle", "font-size": 17, "font-weight": 750, fill: volInkDark(avgT), "font-family": "ui-monospace, monospace" }, fmtSet(totalEff) + "s");
+    var hubBot = el("text", { x: cx, y: cy + 23, "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: defBotFill }, defBotTxt);
+    var hubHit = el("circle", { cx: cx, cy: cy, r: rHub, fill: "transparent", class: "agate-hub-hit" });
+    tipOn(hubHit, tk("Wk of " + anchorLbl + (partial ? " · in progress" : "")) +
+      tv('<b style="color:' + volInkDark(avgT) + '">' + performed + " performed · " + fmtSet(totalEff) + " effective sets</b>") +
+      tv(inZone + " in zone · " + over + " over MRV · " + under + " under MEV") +
+      tv("Click to reset focus"));
+    hubHit.addEventListener("click", function () { VOL_PIN = null; setFocus(null); });
+    s.appendChild(hubGlow); s.appendChild(hubRing); s.appendChild(hubTop); s.appendChild(hubMain); s.appendChild(hubBot); s.appendChild(hubHit);
+    stage.appendChild(s);
+
+    /* ---------- Scale #3: Organic Wave Ribbon (RP Goldilocks Landmark Scale) ---------- */
+    var RW = 410, RH = 68, xL = 18, xR = 392, bw = xR - xL, baseY = 32;
+    function RX(t) { return xL + agateClamp(t, 0, 1.32) / 1.32 * bw; }
+    function RY(x) { return baseY - Math.sin(((x - xL) / bw - 0.15) * Math.PI * 1.65) * 4.2; }
+
+    var rs = el("svg", { viewBox: "0 0 " + RW + " " + RH, class: "vol-ribbon-svg", "aria-hidden": "true" });
+    var rDefs = el("defs");
+    var lg = el("linearGradient", { id: "fcVol-wave-grad", x1: "0%", y1: "0%", x2: "100%", y2: "0%" });
+    VOL_PALETTE.stops.forEach(function (st) {
+      lg.appendChild(el("stop", { offset: (st[0] / 1.32 * 100).toFixed(2) + "%", "stop-color": st[1] }));
+    });
+    rDefs.appendChild(lg);
+    var rFlt = el("filter", { id: "fcVol-wave-glow", x: "-10%", y: "-120%", width: "120%", height: "340%" });
+    rFlt.appendChild(el("feGaussianBlur", { stdDeviation: "4" }));
+    rDefs.appendChild(rFlt);
+    rs.appendChild(rDefs);
+
+    var rSteps = 48, topP = [], botP = [];
+    for (var ri = 0; ri <= rSteps; ri++) {
+      var rt = ri / rSteps, rx = xL + rt * bw, ryc = RY(rx);
+      var thick = 0.8 + 3.4 * Math.sin(rt * Math.PI);
+      topP.push({ x: rx, y: ryc - thick });
+      botP.push({ x: rx, y: ryc + thick });
+    }
+    var rPath = "M" + topP[0].x.toFixed(1) + " " + topP[0].y.toFixed(1);
+    for (var rj = 1; rj <= rSteps; rj++) rPath += " L" + topP[rj].x.toFixed(1) + " " + topP[rj].y.toFixed(1);
+    for (var rk = rSteps; rk >= 0; rk--) rPath += " L" + botP[rk].x.toFixed(1) + " " + botP[rk].y.toFixed(1);
+    rPath += " Z";
+
+    rs.appendChild(el("path", { d: rPath, fill: "url(#fcVol-wave-grad)", opacity: 0.42, filter: "url(#fcVol-wave-glow)" }));
+    rs.appendChild(el("path", { d: rPath, fill: "url(#fcVol-wave-grad)" }));
+
+    /* Key landmark ticks: MEV (0.25), MAV center (0.62), MRV ceiling (1.00) */
+    var xMev = RX(0.25), yMev = RY(xMev);
+    rs.appendChild(el("line", { x1: xMev.toFixed(1), x2: xMev.toFixed(1), y1: (yMev - 6).toFixed(1), y2: (yMev + 6).toFixed(1), stroke: "#93acc9", "stroke-width": 1.2, "stroke-opacity": 0.7 }));
+    var xMav = RX(0.62), yMav = RY(xMav);
+    rs.appendChild(el("line", { x1: xMav.toFixed(1), x2: xMav.toFixed(1), y1: (yMav - 8.5).toFixed(1), y2: (yMav + 8.5).toFixed(1), stroke: "#f8fafc", "stroke-width": 1.6, "stroke-opacity": 0.9 }));
+    var xMrv = RX(1.00), yMrv = RY(xMrv);
+    rs.appendChild(el("line", { x1: xMrv.toFixed(1), x2: xMrv.toFixed(1), y1: (yMrv - 7.5).toFixed(1), y2: (yMrv + 7.5).toFixed(1), stroke: "#fbbf24", "stroke-width": 1.4, "stroke-opacity": 0.85, "stroke-dasharray": "2 2" }));
+
+    /* Gliding jewel group */
+    var jx0 = RX(avgT), jy0 = RY(jx0);
+    var jewelG = el("g", { class: "agate-jewel-g", transform: "translate(" + jx0.toFixed(1) + "," + jy0.toFixed(1) + ")" });
+    jewelG.style.transform = "translate(" + jx0.toFixed(1) + "px," + jy0.toFixed(1) + "px)";
+    var jewelGlow = el("circle", { cx: 0, cy: 0, r: 10.5, fill: volColor(avgT), "fill-opacity": 0.30 });
+    var jewelDia = el("polygon", { points: agateDiamondPts(0, 0, 5.5), fill: "#f8fafc", stroke: volColor(avgT), "stroke-width": 2.2 });
+    jewelG.appendChild(jewelGlow);
+    jewelG.appendChild(jewelDia);
+    rs.appendChild(jewelG);
+
+    var jewelTxt = el("text", { x: agateClamp(jx0, 62, RW - 62).toFixed(1), y: (jy0 - 13).toFixed(1), "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: volInkDark(avgT), "font-family": "ui-monospace, monospace" }, "Avg " + fmtSet(totalEff) + " eff");
+    rs.appendChild(jewelTxt);
+
+    rs.appendChild(el("text", { x: xL, y: 58, "text-anchor": "start", "font-size": 12, "font-family": "ui-monospace, monospace", fill: "#93acc9" }, "Cold <MEV"));
+    rs.appendChild(el("text", { x: xMav.toFixed(1), y: 58, "text-anchor": "middle", "font-size": 12, "font-weight": 700, "font-family": "ui-monospace, monospace", fill: "#7dd3fc" }, "MAV Sweet Spot"));
+    rs.appendChild(el("text", { x: xR, y: 58, "text-anchor": "end", "font-size": 12, "font-family": "ui-monospace, monospace", fill: "#fb923c" }, "Over MRV"));
+    stage.appendChild(rs);
+
+    var firstValidLbl = wkLabels.filter(function (x) { return x !== "—"; })[0] || anchorLbl;
+    var foot = document.createElement("p");
+    foot.className = "agate-foot";
+    foot.textContent = "inner " + firstValidLbl + " → rim " + anchorLbl + (partial ? " (partial)" : "") + " · ┄ current wk · outer caps = RP zone";
+    stage.appendChild(foot);
+
+    /* ---------- Right: 10 Compact Interactive Companion Rows ---------- */
+    var rowsWrap = document.createElement("div");
+    rowsWrap.className = "vol-agate-rows";
+    var rowRefs = {};
+    items.forEach(function (it) {
+      var barCol = volColor(it.t), valCol = volInkRow(it.t);
+      var arrow = Math.abs(it.delta) < 0.2 ? "→" : it.delta > 0 ? "↗" : "↙";
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "agate-row vol-compact" + (it.vtaper ? " vol-vtaper" : "");
+      btn.setAttribute("aria-pressed", "false");
+      btn.innerHTML =
+        '<span class="agate-row-l">' +
+          '<span class="agate-bar" style="background:' + barCol + '"></span>' +
+          '<span class="agate-meta">' +
+            '<div class="agate-name">' + it.label + "</div>" +
+            '<div class="agate-sub">MAV ' + it.lm.mav_low + "–" + it.lm.mav_high + " · MRV " + it.lm.mrv + "</div>" +
+          "</span>" +
+        "</span>" +
+        '<span class="agate-row-r">' +
+          '<div class="agate-val" style="color:' + valCol + '">' + fmtSet(it.now) + 's <span style="color:var(--muted)">' + arrow + "</span></div>" +
+          '<div class="agate-pct" style="color:' + valCol + '">' + it.state + "</div>" +
+        "</span>";
+      tipOn(btn, tipFor(it, null));
+      btn.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") setFocus(it.key); });
+      btn.addEventListener("click", function () { VOL_PIN = VOL_PIN === it.key ? null : it.key; setFocus(VOL_PIN); });
+      rowsWrap.appendChild(btn);
+      rowRefs[it.key] = btn;
+    });
+
+    /* Zero-DOM-rebuild focus updater */
+    function setFocus(focusKey) {
+      var fm = focusKey ? itemByKey[focusKey] : null;
+      var actT = fm ? fm.t : avgT;
+      var actFill = volColor(actT), actInk = volInkDark(actT);
+
+      sliceRefs.forEach(function (sl) {
+        sl.node.setAttribute("fill-opacity", focusKey && focusKey !== sl.nearKey ? "0.22" : "0.94");
+      });
+      items.forEach(function (it) {
+        var sr = spokeRefs[it.key], isAct = focusKey === it.key, isDim = Boolean(focusKey && !isAct);
+        sr.mer.setAttribute("stroke-opacity", isAct ? "0.55" : "0.16");
+        sr.mer.setAttribute("stroke-width", isAct ? "1.5" : "1");
+        sr.rimCap.classList.toggle("is-dim", isDim);
+        sr.capDot.setAttribute("opacity", isDim ? "0.25" : "0.95");
+        sr.lblName.setAttribute("opacity", isDim ? "0.36" : "1");
+        sr.lblVal.setAttribute("opacity", isDim ? "0.36" : "1");
+        var rr = rowRefs[it.key];
+        rr.classList.toggle("is-active", isAct);
+        rr.classList.toggle("is-dim", isDim);
+        rr.setAttribute("aria-pressed", VOL_PIN === it.key ? "true" : "false");
+        rr.style.borderColor = isAct ? volColor(it.t) : "";
+      });
+
+      hubGlow.setAttribute("fill", actFill);
+      hubRing.setAttribute("stroke", actFill);
+      hubTop.textContent = fm ? fm.short : performed + " PERF";
+      hubTop.setAttribute("fill", fm ? "#dce5ef" : "#8fa3bc");
+      hubMain.textContent = fm ? fmtSet(fm.now) + "s" : fmtSet(totalEff) + "s";
+      hubMain.setAttribute("fill", actInk);
+      hubBot.textContent = fm ? fm.state : defBotTxt;
+      hubBot.setAttribute("fill", fm ? "#8fa3bc" : defBotFill);
+
+      var jx = RX(actT), jy = RY(jx);
+      jewelG.setAttribute("transform", "translate(" + jx.toFixed(1) + "," + jy.toFixed(1) + ")");
+      jewelG.style.transform = "translate(" + jx.toFixed(1) + "px," + jy.toFixed(1) + "px)";
+      jewelGlow.setAttribute("fill", actFill);
+      jewelDia.setAttribute("stroke", actFill);
+      jewelTxt.setAttribute("x", agateClamp(jx, 62, RW - 62).toFixed(1));
+      jewelTxt.setAttribute("y", (jy - 13).toFixed(1));
+      jewelTxt.setAttribute("fill", actInk);
+      jewelTxt.textContent = fm ? fm.short + " " + fmtSet(fm.now) + "s" : "Avg " + fmtSet(totalEff) + " eff";
+    }
+
+    grid.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") setFocus(VOL_PIN); });
+    grid.appendChild(stage);
+    grid.appendChild(rowsWrap);
+    host.appendChild(grid);
+    if (VOL_PIN) setFocus(VOL_PIN);
   }
 
   function renderBodyFigure(shapes, bm) {
@@ -2868,7 +3269,9 @@
         s.appendChild(tipOn(el("rect", { x: x + 0.8, y: T + ph - h, width: Math.max(bw - 1.6, 2), height: Math.max(h, 1.5), rx: 2, fill: bandColor(v, g, open), "fill-opacity": open ? 0.6 : 0.95 }),
           tk(g + " · week " + xwk.week) + tv("<b>" + fmtSet(v) + " eff sets</b> · " + bandState(v, g, open))));
       });
-      s.appendChild(el("text", { x: x0 + slot / 2, y: H - 8, class: "tick", "text-anchor": "middle" }, mob ? g.slice(0, 3) : g));
+      var BLK_SHORT = { Back: "Back", Chest: "Chest", Shoulders: "Shld", Quads: "Quads", Hamstrings: "Hams", Glutes: "Glute", Biceps: "Bic", Triceps: "Tri", Calves: "Calv", Core: "Core" };
+      var gLbl = mob ? g.slice(0, 3) : (slot < 66 ? (BLK_SHORT[g] || g.slice(0, 4)) : g);
+      s.appendChild(el("text", { x: x0 + slot / 2, y: H - 8, class: "tick", "text-anchor": "middle" }, gLbl));
     });
     s.appendChild(el("line", { x1: L, x2: W - R, y1: T + ph, y2: T + ph, class: "baseline" }));
   }
@@ -3405,10 +3808,9 @@
 
     /* Tab 3: Training */
     var w = D.weekly, last = w.current === undefined ? w.weeks.length - 1 : w.current;
-    var prev = w.latest === undefined ? last - 1 : (w.latest === last ? Math.max(0, last - 1) : w.latest);
     var expect = w.days_expected || (D.block ? D.block.days_per_week : 0);
     var partial = expect > 0 && expect <= 7 && (w.days_done || 0) < expect;
-    draw("v1-meters", function () { renderHorizontalMeters(w, D.vtaper || [], last, partial, prev); });
+    drawVolumeCard(D);
     loadJSON("data/body_muscles.json").then(function (shapes) { draw("v1-body", function () { renderBodyFigure(shapes, D.bodyMap); }); }).catch(function () { unavailable("v1-body"); });
     var drawTrainTab = function () {
       draw("v1-block", function () { renderBlock(D.block); });
