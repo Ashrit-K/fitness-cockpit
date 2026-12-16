@@ -65,6 +65,7 @@ Each pipeline stage reads JSON files and writes JSON files so stages run indepen
 
 ## Visual & UI Design Guidelines (`index.html`)
 
+- **Copy minimalism (zero filler):** Never put developer/pipeline/tech metadata (`report.py`, `vanilla SVG`, API names, cron schedules) in the UI, never place redundant regime/brand pills in the topbar, and never repeat what a chart title, legend, or tooltip already communicates. Every word on screen must earn its pixels.
 - **Zero dependencies:** Keep `index.html` self-contained with vanilla SVG and vanilla JS. Do not add charting libraries, bundlers, or CSS frameworks.
 - **Dark-first instrument panel:** Dark mode is always the default regardless of OS `prefers-color-scheme`; light mode is an explicit user override saved in `localStorage` (`tl-theme`). Use the high-contrast Bevel dark tokens (`--page: #080b10`, `--surface: #131a23`, `--raised: #1b2430`, `--ink: #f8fafc`, `--ink-2: #dce5ef`, `--muted: #a2b1c1`, `--edge: #2f3d4d`, `--rule: #4b5d70`) and CVD-validated jewel accents (`--series-1..6`, `--ramp-0..4`, `--good`, `--warn`, `--bad`, `--accent`, `--mono`).
 - **Bevel-inspired clarity & iPhone-first responsive layout:**

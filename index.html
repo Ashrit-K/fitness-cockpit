@@ -116,41 +116,17 @@
   .topbar.is-hidden:not(:focus-within) { transform: translateY(-100%); }
   .topbar:focus-within { transform: none; }
 
-  .brand {
+  .stamp-live {
     display: inline-flex; align-items: center; gap: 8px; flex: none;
-    letter-spacing: .12em; text-transform: uppercase; color: var(--ink);
-    font-weight: 700; white-space: nowrap;
+    color: var(--muted); white-space: nowrap;
   }
   .dot-live {
     width: 8px; height: 8px; border-radius: 50%; background: var(--good);
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--good) 24%, transparent);
     flex: none;
   }
-  .regime-pill {
-    display: inline-flex; align-items: center; gap: 6px; flex: none;
-    padding: 4px 10px; border-radius: 999px; font-size: 11px;
-    border: 1px solid var(--edge); background: var(--raised); color: var(--ink);
-    white-space: nowrap;
-  }
-  .regime-pill[data-mode="cut"] {
-    border-color: color-mix(in oklab, var(--series-1) 60%, var(--edge));
-    background: color-mix(in oklab, var(--series-1) 16%, var(--surface));
-  }
-  .regime-pill[data-mode="maintain"] {
-    border-color: color-mix(in oklab, var(--good) 58%, var(--edge));
-    background: color-mix(in oklab, var(--good) 14%, var(--surface));
-  }
-  .regime-pill[data-mode="gain"] {
-    border-color: color-mix(in oklab, var(--series-4) 60%, var(--edge));
-    background: color-mix(in oklab, var(--series-4) 16%, var(--surface));
-  }
-  .regime-pill b { letter-spacing: .09em; text-transform: uppercase; font-weight: 700; }
-  .regime-pill span { color: var(--ink-2); }
 
   .topbar .spacer { flex: 1 1 auto; min-width: 0; }
-  .stamp { white-space: nowrap; color: var(--muted); }
-  @media (max-width: 700px) { .stamp { display: none; } }
-  @media (max-width: 420px) { .brand span { display: none; } }
 
   .ver-switch {
     display: inline-flex; align-items: center; flex: none;
@@ -196,15 +172,6 @@
 
   /* ---------- Layer 1: Bevel-style Executive Pulse ---------- */
   .pulse { display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px; }
-  .regime-line {
-    display: flex; align-items: baseline; justify-content: space-between; gap: 8px 14px;
-    flex-wrap: wrap;
-  }
-  .regime-line h1 {
-    margin: 0; font-size: clamp(1.25rem, 2.5vw, 1.55rem); font-weight: 700;
-    letter-spacing: -0.02em; color: var(--ink);
-  }
-  .regime-sub { margin: 0; font-size: 13px; color: var(--ink-2); }
 
   /* 4 Bevel Circular-Ring Hero Cards (4-up desktop, 2x2 compact on iPhone!) */
   .hero-grid {
@@ -709,10 +676,6 @@
   #tip .total { border-top: 1px solid var(--edge); margin-top: 5px; padding-top: 5px; }
 
   .unavail { color: var(--muted); font-family: var(--mono); font-size: 12px; padding: 14px 0; margin: 0; }
-  footer {
-    padding: 28px 0 0; margin-top: 28px; border-top: 1px solid var(--edge);
-    font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.7;
-  }
   a { color: var(--accent); overflow-wrap: anywhere; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -792,12 +755,8 @@
 
 <div class="wrap">
   <header class="topbar" id="topbar">
-    <span class="brand"><i class="dot-live"></i><span>Cockpit</span></span>
-    <span class="regime-pill" id="regime-pill" data-mode="maintain">
-      <b id="regime-mode">—</b><span id="regime-rate"></span>
-    </span>
+    <span class="stamp-live"><i class="dot-live"></i><span id="top-upd">—</span></span>
     <span class="spacer"></span>
-    <span class="stamp" id="top-upd">—</span>
     <nav class="ver-switch" aria-label="Dashboard version">
       <span aria-current="page">v1</span>
       <a href="v0.html" title="Switch to classic full-scroll v0 dashboard">v0</a>
@@ -808,11 +767,6 @@
 
   <!-- Layer 1: Bevel-Inspired Executive Pulse -->
   <section class="pulse" aria-label="Current status and momentum">
-    <div class="regime-line">
-      <h1 id="pulse-title">Loading snapshot…</h1>
-      <p class="regime-sub" id="pulse-sub"></p>
-    </div>
-
     <div class="hero-grid">
       <article class="ring-card" id="hero-body"></article>
       <article class="ring-card" id="hero-auto"></article>
@@ -821,10 +775,10 @@
     </div>
 
     <div id="momentum-sec" hidden>
-      <p class="sec-head">Momentum <em>working in your favor</em></p>
+      <p class="sec-head">Momentum</p>
       <div class="wins-grid" id="momentum-wins"></div>
       <details class="more-wins" id="more-wins" hidden>
-        <summary id="more-wins-sum">More positive signals</summary>
+        <summary id="more-wins-sum">Show more</summary>
         <div class="wins-grid" id="momentum-more"></div>
       </details>
     </div>
@@ -855,7 +809,6 @@
         <div class="tab-body">
           <article class="card">
             <p class="card-h"><span id="traj-h">Weight trajectory</span> <span class="r" id="traj-r">—</span></p>
-            <p class="chart-cap" id="traj-cap"></p>
             <div class="readout" id="ro-traj"></div>
             <div id="v1-traj"></div>
           </article>
@@ -863,7 +816,6 @@
           <div class="grid">
             <article class="card p7">
               <p class="card-h">Weekly pace <span class="r" id="rate-r">—</span></p>
-              <p class="chart-cap" id="rate-cap">Week-over-week average weight change against your active phase target zone.</p>
               <div class="legend" id="legend-rate"></div>
               <div id="v1-rate"></div>
             </article>
@@ -904,7 +856,6 @@
                 <button type="button" data-s="10" aria-pressed="false">Score (/10)</button>
               </div>
             </div>
-            <p class="chart-cap" id="hm-cap">28-night autonomic cross-section vs. your personal baseline (μ) — inner ring is 28d ago, rim is latest, outer arcs are 7d averages.</p>
             <div id="v1-health-monitor"></div>
             <div class="guard-strip" id="v1-guard-strip"></div>
           </article>
@@ -931,13 +882,11 @@
                   </div>
                 </div>
               </div>
-              <p class="chart-cap" id="trend-cap"></p>
               <div id="v1-bio-trend"></div>
             </article>
 
             <article class="card p5 flush">
               <p class="card-h">Sleep &amp; consistency <span class="r" id="sleep-r">—</span></p>
-              <p class="chart-cap" id="sleep-cap"></p>
               <div class="split-pill-bar" id="sleep-stage-bar"></div>
               <div class="split-legend" id="sleep-stage-leg"></div>
               <div id="v1-sleep"></div>
@@ -948,7 +897,7 @@
             <details class="drawer" id="dr-nadir">
               <summary>Overnight HR drop timing (Nocturnal nadir) <span class="sum-preview" id="pre-nadir">—</span></summary>
               <div class="drawer-body">
-                <p class="chart-cap" id="nadir-cap">Reaching your lowest sleeping heart rate in the first half of the night (15–55%, hammock shape) signals deeper parasympathetic recovery.</p>
+                <p class="chart-cap" id="nadir-cap">Ideal lowest HR window: 15–55% into sleep.</p>
                 <div class="readout" id="ro-nadir"></div>
                 <div id="v1-nadir"></div>
               </div>
@@ -966,7 +915,6 @@
         <div class="tab-body">
           <article class="card">
             <p class="card-h">Weekly volume vs. landmarks <span class="r" id="meters-r">—</span></p>
-            <p class="chart-cap" id="vol-cap">6-week muscle volume cross-section against RP landmarks — inner ring is 6 wk ago, rim is current week, outer caps show landmark zone. V-taper groups marked ★.</p>
             <div id="v1-meters"></div>
           </article>
 
@@ -1053,7 +1001,6 @@
           <div class="grid">
             <article class="card p6 flush">
               <p class="card-h"><span id="neat-h">Daily movement &amp; NEAT</span> <span class="r" id="neat-r">—</span></p>
-              <p class="chart-cap" id="neat-cap"></p>
               <div class="split-pill-bar" id="neat-day-bar"></div>
               <div class="split-legend" id="neat-day-leg"></div>
               <div class="readout" id="ro-neat"></div>
@@ -1061,7 +1008,6 @@
             </article>
             <article class="card p6 flush">
               <p class="card-h">Workout cardio &amp; finishers <span class="r" id="cardio-r">—</span></p>
-              <p class="chart-cap" id="cardio-cap">Average heart rate logged by Fitbit Air during lifting sessions and post-workout incline walks.</p>
               <div class="readout" id="ro-cardio"></div>
               <div id="v1-cardio"></div>
             </article>
@@ -1088,11 +1034,6 @@
       </div>
     </div>
   </section>
-
-  <footer>
-    <div id="footer-pipe">Liftosaur MCP + Fitbit Air (Google Health API v4) → report.py. Zero-dependency vanilla SVG.</div>
-    <div id="footer-updated"></div>
-  </footer>
 </div>
 
 <div id="tip" role="tooltip"></div>
@@ -1460,18 +1401,8 @@
   }
 
   function renderPulse(D, st) {
-    var reg = D.regime || { mode: "maintain", label: "Maintain", rate_kg_wk: 0, pace_status: "stable", summary: "Tracking weight & training" };
+    var reg = D.regime || { mode: "maintain", label: "Maintain", rate_kg_wk: 0, pace_status: "stable", summary: "" };
     var g = D.goal || {};
-    var pill = document.getElementById("regime-pill");
-    pill.setAttribute("data-mode", reg.mode);
-    txt("regime-mode", reg.label);
-    txt("regime-rate", reg.confidence === "assumed" && g.smooth_kg
-      ? fmt1(g.smooth_kg) + " kg"
-      : (reg.rate_kg_wk != null ? signed(reg.rate_kg_wk) + " kg/wk" : ""));
-
-    var titles = { cut: "Cutting phase", maintain: "Maintenance & recomposition", gain: "Lean gaining phase" };
-    txt("pulse-title", titles[reg.mode] || "Training & recovery");
-    txt("pulse-sub", reg.summary || "");
 
     /* Ring 1: Body & Phase */
     draw("hero-body", function () {
@@ -1541,9 +1472,9 @@
       var moreEl = document.getElementById("more-wins");
       if (rest.length) {
         moreEl.hidden = false;
-        var showLabel = "Show " + rest.length + " more positive signal" + (rest.length === 1 ? "" : "s");
-        txt("more-wins-sum", moreEl.open ? "Hide extra positive signals" : showLabel);
-        moreEl.ontoggle = function () { txt("more-wins-sum", moreEl.open ? "Hide extra positive signals" : showLabel); };
+        var showLabel = "Show " + rest.length + " more";
+        txt("more-wins-sum", moreEl.open ? "Hide extra" : showLabel);
+        moreEl.ontoggle = function () { txt("more-wins-sum", moreEl.open ? "Hide extra" : showLabel); };
         var moreBox = document.getElementById("momentum-more"); moreBox.innerHTML = "";
         rest.forEach(function (w) { moreBox.appendChild(makeWinCard(w)); });
       } else { moreEl.hidden = true; }
@@ -1658,7 +1589,6 @@
 
     txt("traj-h", isCut ? "Cut trajectory" : isGain ? "Lean-gain trajectory" : "Maintenance stability");
     txt("traj-r", plotPts.length + " weigh-ins" + (carryTo ? " · held to " + shortDate(reg.as_of) : ""));
-    txt("traj-cap", reg.summary || "");
     readout("ro-traj", [
       { k: "Current", v: fmt1(g.smooth_kg) + " kg" },
       { k: "28d pace", v: signed(reg.rate_kg_wk) + " kg/wk", c: reg.pace_status === "aggressive" ? "warn" : "down" },
@@ -2165,10 +2095,6 @@
       '<div class="verdict-main"><h2>' + v.title + '</h2><p>' + v.text + "</p></div>" + scorePill + "</div>";
 
     var is10 = SCALE_MODE === "10";
-    txt("hm-cap", is10
-      ? "28-night autonomic cross-section mapped linearly from z-score (6 + 2·z) — 6 = healthy baseline μ, 8+ = Great, ≤4 = Strained."
-      : "28-night autonomic cross-section vs. your personal baseline (μ) — inner ring is 28d ago, rim is latest, outer arcs are 7d averages.");
-
     var host = document.getElementById("v1-health-monitor");
     host.innerHTML = "";
     var extracted = extractAgateMetrics(rec);
@@ -2566,7 +2492,6 @@
       }
     }
     if (!pts.length) throw new Error("no readings for " + m);
-    txt("trend-cap", cap);
     txt("trend-r", pts.length + " days");
 
     var f = svgFit("v1-bio-trend", 230, 620), s = f.s, W = f.W, H = f.H, mob = f.mobile;
@@ -2666,8 +2591,6 @@
     var sriTxt = sleep.sri && sleep.sri.latest != null ? " · SRI " + Math.round(sleep.sri.latest) : "";
     var slScore = sleep.good_z != null ? " · " + fmtScore(sleep) : "";
     txt("sleep-r", "7d " + fmtHM(sleep.s7_min) + sriTxt + slScore);
-    txt("sleep-cap", (sleep.s7_min >= goal ? "At or above your " + goalH + "h sleep goal" : fmtHM(goal - sleep.s7_min) + " under your " + goalH + "h sleep goal") +
-      (sleep.eff_s7 != null ? " at " + fmt1(sleep.eff_s7) + "% efficiency." : "."));
 
     var f = svgFit("v1-sleep", 215, 440), s = f.s, W = f.W, H = f.H, mob = f.mobile;
     var pts = sleep.series.slice(-(mob ? 14 : 21));
@@ -3557,9 +3480,6 @@
     readout("ro-neat", ro);
 
     var rates = weeks.map(function (w) { return w.weight_rate_kg; }).filter(function (v) { return v != null; });
-    txt("neat-cap", (neat.steps ? "Averaging " + fmt(neat.steps.s7) + " steps/day over 7d (" +
-      (neat.drift_pct != null ? (neat.drift_pct >= 0 ? "+" : "−") + Math.abs(neat.drift_pct).toFixed(1) + "% vs 28d" : "steady") + ")." : "") +
-      (!rates.length ? " Weekly weight pace appears once consecutive weekly weigh-ins resume." : ""));
 
     var f = svgFit("v1-neat", rates.length ? 245 : 175, 520), s = f.s, W = f.W, H = f.H, mob = f.mobile;
     var show = mob ? weeks.slice(-8) : weeks;
@@ -3742,7 +3662,6 @@
     var up = new Date(D.updated_at), ist = new Date(up.getTime() + 5.5 * 3600000);
     var stamp = ist.getUTCDate() + " " + MONTHS[ist.getUTCMonth()] + " " + String(ist.getUTCHours()).padStart(2, "0") + ":" + String(ist.getUTCMinutes()).padStart(2, "0") + " IST";
     txt("top-upd", stamp);
-    txt("footer-updated", "Pipeline last ran " + stamp + " · refreshes 5× daily while awake (11:15, 14:15, 17:15, 20:15, 23:15 IST).");
 
     renderPulse(D, st);
 
@@ -3920,7 +3839,10 @@
     }
     throw new Error("report.enc " + r.status);
   }).catch(function () {
-    loadJSON("report.json").then(function (D) { renderDashboard(D, null); }).catch(function () { txt("pulse-title", "Dashboard data unavailable"); });
+    loadJSON("report.json").then(function (D) { renderDashboard(D, null); }).catch(function () {
+      var a = document.getElementById("attention-sec");
+      if (a) { a.hidden = false; a.innerHTML = '<div class="attn-box has-bad">Dashboard data unavailable.</div>'; }
+    });
   });
 })();
 </script>
